@@ -153,6 +153,16 @@
       },
       "name": "Confirm deletions"
     },
+    "get_changes": {
+      "description": "Returns what the last run moved, in each direction. A dry run reports what it would have moved, and the mode says which kind of run it was.",
+      "fields": {
+        "config_entry": {
+          "description": "[%key:component::media_sync::services::confirm_deletions::fields::config_entry::description%]",
+          "name": "[%key:component::media_sync::services::confirm_deletions::fields::config_entry::name%]"
+        }
+      },
+      "name": "Get changes summary"
+    },
     "get_pending_deletions": {
       "description": "Returns the paths that a confirmed deletion would remove.",
       "fields": {

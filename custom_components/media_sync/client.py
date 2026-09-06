@@ -79,6 +79,67 @@ class PendingGroup:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ChangeGroup:
+    """What one direction of one folder pair moved during the last run.
+
+    Counts are exact. The examples are a handful the app kept back, the same
+    compromise the deletion groups make: a run can move tens of thousands of
+    files and the state file is re-read every few seconds.
+    """
+
+    label: str
+    pair: str
+    direction: str
+    new: int = 0
+    updated: int = 0
+    deleted: int = 0
+    timestamp_only: int = 0
+    metadata: int = 0
+    new_folders: int = 0
+    failed: int = 0
+    examples: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self | None:
+        """Parse one entry, or None when it is not one."""
+        label = str(data.get("label") or "").strip()
+        if not label:
+            return None
+
+        def _count(name: str) -> int:
+            try:
+                return max(0, int(data.get(name, 0)))
+            except (TypeError, ValueError):
+                return 0
+
+        return cls(
+            label=label,
+            pair=str(data.get("pair") or label),
+            direction=str(data.get("direction") or ""),
+            new=_count("new"),
+            updated=_count("updated"),
+            deleted=_count("deleted"),
+            timestamp_only=_count("timestamp_only"),
+            metadata=_count("metadata"),
+            new_folders=_count("new_folders"),
+            failed=_count("failed"),
+            examples=[str(item) for item in data.get("examples", []) if item],
+        )
+
+    @property
+    def total(self) -> int:
+        """Everything this direction moved, however it moved it."""
+        return (
+            self.new
+            + self.updated
+            + self.deleted
+            + self.timestamp_only
+            + self.metadata
+            + self.new_folders
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class SyncState:
     """Result of the most recent run of the sync script."""
 
@@ -93,6 +154,7 @@ class SyncState:
     # The app caps the flat list it writes, so this is the only trustworthy
     # total once a run turns up more candidates than the cap.
     pending_count: int = 0
+    changes: list[ChangeGroup] = field(default_factory=list)
     error: str | None = None
 
     @property
@@ -133,6 +195,12 @@ class SyncState:
             pending=pending,
             groups=_with_derived_examples(groups, pending),
             pending_count=count,
+            changes=[
+                change
+                for item in (data.get("changes") or [])
+                if isinstance(item, dict)
+                and (change := ChangeGroup.from_dict(item))
+            ],
             error=data.get("error") or None,
         )
 

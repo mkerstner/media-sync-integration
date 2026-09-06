@@ -46,3 +46,11 @@ get_pending_deletions:
       selector:
         config_entry:
           integration: media_sync
+
+get_changes:
+  fields:
+    config_entry:
+      required: true
+      selector:
+        config_entry:
+          integration: media_sync

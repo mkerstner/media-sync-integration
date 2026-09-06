@@ -44,7 +44,8 @@ Needs [HACS](https://hacs.xyz), and the Media Sync app installed first.
 | `sensor.media_sync_next_check` | When the next scheduled check is due |
 
 Actions for automations: `media_sync.sync` (with a direction and a dry-run
-option), `media_sync.scan_deletions`, `media_sync.get_pending_deletions`, and
+option), `media_sync.scan_deletions`, `media_sync.get_pending_deletions`,
+`media_sync.get_changes`, and
 `media_sync.confirm_deletions` for administrators.
 
 ## Automations
@@ -280,14 +281,14 @@ automation:
           entity_id: notify.YOUR_SMTP_ENTITY
         data:
           title: >-
-            Media Sync {{ 'completed' if trigger.to_state.state == 'ok' else 'FAILED' }}
+            Media Sync {{ 'completed' if states('sensor.media_sync_status') == 'ok' else 'FAILED' }}
             - {{ pending.count }} item(s) to review
           message: >-
-            Media Sync {{ trigger.to_state.state }}.
+            Media Sync {{ states('sensor.media_sync_status') }}.
             {{ pending.count }} item(s) exist on one side only.
           html: |
             <html><body style="font-family:system-ui,sans-serif">
-              <h2>Media Sync {{ 'completed' if trigger.to_state.state == 'ok' else 'failed' }}</h2>
+              <h2>Media Sync {{ 'completed' if states('sensor.media_sync_status') == 'ok' else 'failed' }}</h2>
               <p>
                 Finished {{ states('sensor.media_sync_last_run') }}<br>
                 Took {{ states('sensor.media_sync_last_duration') }}<br>
@@ -322,6 +323,100 @@ automation:
 Take the `config_entry` value from **Developer tools → Actions**: pick
 **Media Sync: Get pending deletions**, choose your configuration, then switch
 the editor to YAML and copy what it produced.
+
+#### Emailing on a schedule rather than on the result
+
+The automation above is triggered by the run finishing, so by the time it
+sends, the results are in. Starting the run yourself at a fixed time is a
+different shape, and two things go wrong if it is written the same way.
+
+Pressing the button **starts** a run and returns at once. Reading the results
+on the next line reports the *previous* run, and the mail goes out while this
+one is still going. Wait for the status to settle first:
+
+```yaml
+automation:
+  - alias: "Daily media sync, then email"
+    triggers:
+      - trigger: time
+        at: "21:00:00"
+    actions:
+      - action: button.press
+        target:
+          entity_id: button.media_sync_sync_now
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: sensor.media_sync_status
+            to:
+              - ok
+              - failed
+        timeout: "04:00:00"
+        continue_on_timeout: true
+      - action: media_sync.get_pending_deletions
+        data:
+          config_entry: 01JQ8ZK4M7WXYZ0123456789AB
+        response_variable: pending
+      - action: media_sync.get_changes
+        data:
+          config_entry: 01JQ8ZK4M7WXYZ0123456789AB
+        response_variable: changes
+      # ... then smtp.send_message as above
+```
+
+And **never write `trigger.to_state`** in the message. It exists only when a
+state trigger fired the automation - on a time trigger, or when you press
+**Run actions** to test it, there is no such thing and the template fails with
+`'dict object' has no attribute 'to_state'`. `states('sensor.media_sync_status')`
+is the same answer and works whatever started the run.
+
+### What moved
+
+`media_sync.get_changes` returns what the last run actually transferred:
+
+```yaml
+mode: sync                  # dry_run means it only rehearsed
+direction: both
+totals:
+  new: 12
+  updated: 3
+  deleted: 0
+  failed: 0
+  total: 15
+pairs:
+  - label: Documents push
+    pair: Documents
+    direction: push         # push is to the server, pull is to Home Assistant
+    new: 12
+    updated: 3
+    deleted: 0
+    failed: 0
+    total: 15
+    examples:
+      - Matthias/Documents/Work/notes.md
+```
+
+Counts are exact. `examples` is a handful per pair, for the same reason the
+deletion groups only carry a few: a run can move tens of thousands of files.
+
+In a mail body:
+
+```jinja
+{% if changes.totals.total > 0 %}
+  <h3>{{ changes.totals.new }} new, {{ changes.totals.updated }} updated</h3>
+  <ul>
+  {% for p in changes.pairs %}
+    <li>{{ p.pair }} {{ 'to the server' if p.direction == 'push' else 'to Home Assistant' }}:
+        {{ p.new }} new, {{ p.updated }} updated{% if p.failed %}, {{ p.failed }} failed{% endif %}</li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <p>Nothing moved.</p>
+{% endif %}
+```
+
+Pairing `sync` with `dry_run: true` and then `get_changes` gives a preview of
+what a real run would move. `mode` says which kind of run it was, so an
+automation cannot act on a rehearsal by mistake.
 
 #### Attaching a file
 

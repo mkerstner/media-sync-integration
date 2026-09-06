@@ -36,6 +36,7 @@ SERVICE_SYNC = "sync"
 SERVICE_SCAN_DELETIONS = "scan_deletions"
 SERVICE_CONFIRM_DELETIONS = "confirm_deletions"
 SERVICE_GET_PENDING_DELETIONS = "get_pending_deletions"
+SERVICE_GET_CHANGES = "get_changes"
 
 ENTRY_SCHEMA = vol.Schema(
     {
@@ -118,6 +119,46 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ],
         }
 
+    async def async_get_changes(call: ServiceCall) -> ServiceResponse:
+        """Return what the last run moved, in each direction."""
+        entry = _async_get_entry(hass, call)
+        state = entry.runtime_data.data
+        totals = {
+            "new": sum(change.new for change in state.changes),
+            "updated": sum(change.updated for change in state.changes),
+            "deleted": sum(change.deleted for change in state.changes),
+            "timestamp_only": sum(change.timestamp_only for change in state.changes),
+            "new_folders": sum(change.new_folders for change in state.changes),
+            "failed": sum(change.failed for change in state.changes),
+        }
+        totals["total"] = sum(change.total for change in state.changes)
+        # A dry run reports what it would have moved. Saying which kind of run
+        # this was keeps an automation from acting on a rehearsal.
+        return {
+            "mode": state.mode,
+            "direction": state.direction,
+            "status": state.status,
+            "started": state.started.isoformat() if state.started else None,
+            "finished": state.finished.isoformat() if state.finished else None,
+            "totals": totals,
+            "pairs": [
+                {
+                    "label": change.label,
+                    "pair": change.pair,
+                    "direction": change.direction,
+                    "new": change.new,
+                    "updated": change.updated,
+                    "deleted": change.deleted,
+                    "timestamp_only": change.timestamp_only,
+                    "new_folders": change.new_folders,
+                    "failed": change.failed,
+                    "total": change.total,
+                    "examples": list(change.examples),
+                }
+                for change in state.changes
+            ],
+        }
+
     hass.services.async_register(DOMAIN, SERVICE_SYNC, async_sync, schema=SYNC_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_SCAN_DELETIONS, async_scan_deletions, schema=ENTRY_SCHEMA
@@ -134,6 +175,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_GET_PENDING_DELETIONS,
         async_get_pending_deletions,
+        schema=ENTRY_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_CHANGES,
+        async_get_changes,
         schema=ENTRY_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
