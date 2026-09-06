@@ -100,8 +100,8 @@ it produced.
 
 A daily full comparison alongside a frequent quick one is the pairing worth
 having. The quick check trusts the server when it says a folder has not
-changed, which is right until something writes to the storage behind a WebDAV
-share without Nextcloud knowing:
+changed, which is right until something other than the server writes to the
+storage behind the share:
 
 ```yaml
 automation:

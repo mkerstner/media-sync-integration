@@ -189,7 +189,7 @@
           "name": "Dry run"
         },
         "full": {
-          "description": "Compare everything, including folders the server says have not changed. Slower, and the way to catch changes made to the storage behind a WebDAV share without Nextcloud knowing.",
+          "description": "Compare everything, including folders the server says have not changed. Slower, and the way to catch changes made to the storage behind a WebDAV share by anything other than the server itself.",
           "name": "Full comparison"
         }
       },
