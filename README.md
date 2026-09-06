@@ -40,8 +40,8 @@ Needs [HACS](https://hacs.xyz), and the Media Sync app installed first.
 | `sensor.media_sync_pending_deletions` | How many items are awaiting a decision |
 | `sensor.media_sync_last_successful_sync` | When the last real sync finished |
 | `sensor.media_sync_last_run` | When anything last ran |
-| `sensor.media_sync_last_duration` | How long the last run took |
-| `sensor.media_sync_next_check` | When the next scheduled check is due |
+| `sensor.media_sync_last_run_duration` | How long the last run took |
+| `sensor.media_sync_next_scheduled_check` | When the next scheduled check is due |
 
 Actions for automations: `media_sync.sync` (with a direction and a dry-run
 option), `media_sync.scan_deletions`, `media_sync.get_pending_deletions`,
@@ -182,8 +182,8 @@ is on, a check that finds deletions raises the usual notification and waits.
 
 Two sensors help:
 
-- `sensor.media_sync_last_duration` — how long the last run took.
-- `sensor.media_sync_next_check` — when the next one is due.
+- `sensor.media_sync_last_run_duration` — how long the last run took.
+- `sensor.media_sync_next_scheduled_check` — when the next one is due.
 
 **Watch the duration before shortening the interval.** Every check compares
 the whole tree over SSH, so on a large library a check can take minutes, and
@@ -291,7 +291,7 @@ automation:
               <h2>Media Sync {{ 'completed' if states('sensor.media_sync_status') == 'ok' else 'failed' }}</h2>
               <p>
                 Finished {{ states('sensor.media_sync_last_run') }}<br>
-                Took {{ states('sensor.media_sync_last_duration') }}<br>
+                Took {{ states('sensor.media_sync_last_run_duration') }} seconds<br>
                 Last clean sync {{ states('sensor.media_sync_last_successful_sync') }}
               </p>
 
