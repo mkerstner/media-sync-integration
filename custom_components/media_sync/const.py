@@ -63,6 +63,29 @@ CONF_CHECK_DIRECTION: Final = "check_direction"
 DEFAULT_CHECK_INTERVAL: Final = 0
 DEFAULT_CHECK_DIRECTION: Final = DIRECTION_PULL
 
+# --- telling Home Assistant a run has finished -------------------------------
+# Fired once when a run ends, carrying everything a notification would want to
+# say. An automation triggered on this needs no service calls, no waiting for
+# the status to settle, and no entity ids - which is where hand-written ones
+# tend to go wrong.
+EVENT_RUN_FINISHED: Final = "media_sync_run_finished"
+
+# Who to tell, and when. Empty means nobody, which is the default: an
+# integration that starts mailing people because it was updated would be a
+# poor guest.
+CONF_NOTIFY_TARGET: Final = "notify_target"
+CONF_NOTIFY_WHEN: Final = "notify_when"
+
+NOTIFY_WHEN_CHANGES: Final = "changes"
+NOTIFY_WHEN_ALWAYS: Final = "always"
+NOTIFY_WHEN_FAILURES: Final = "failures"
+NOTIFY_WHEN: Final = [
+    NOTIFY_WHEN_CHANGES,
+    NOTIFY_WHEN_ALWAYS,
+    NOTIFY_WHEN_FAILURES,
+]
+DEFAULT_NOTIFY_WHEN: Final = NOTIFY_WHEN_CHANGES
+
 # --- reviewing what a sync left alone ---------------------------------------
 # Decisions are written here for the app's --resolve run to pick up.
 DECISIONS_PATH: Final = "media_sync/decisions.tsv"

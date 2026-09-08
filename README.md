@@ -256,119 +256,148 @@ To catch failures, trigger on the status sensor instead:
         to: failed
 ```
 
-### Emailing the result
+### Getting told what a run did
 
-A run's outcome makes a reasonable email. Use `groups` rather than
-`deletions` for the body: a run can turn up thousands of paths, and the
-folder view is the one a person can read over breakfast.
+Three ways, in order of how little you have to write.
+
+#### 1. Let the integration send it
+
+Under **Settings → Devices & services → Media Sync → Configure**:
+
+| Setting | Meaning |
+| --- | --- |
+| Send a summary to | A notify entity - an email address, the mobile app, a chat service. Empty sends nothing, which is the default. |
+| When to send a summary | *Only when something happened* · *After every run* · *Only when a run fails* |
+
+*Only when something happened* is the useful one. It covers a run that moved
+files, a run that failed, and a change to the review list - and nothing else,
+so a check every ten minutes that finds nothing to do says nothing, and an
+unanswered review of 4530 items is reported once rather than 144 times a day.
+
+What arrives:
+
+```
+Media Sync completed - 12 moved, 3 to review
+
+Documents to the server: 12 new, 3 updated
+Photos to Home Assistant: 0 new, 1 updated
+
+3 item(s) exist on one side only:
+  Documents pull - Private/TUG/vorlesungen: 3, server only
+Confirm or dismiss them from the repair notification.
+
+Took 47 seconds.
+```
+
+**It is plain text.** `notify.send_message` carries a title and a message and
+nothing else, so there is no HTML and no attachment. Producing those would
+mean the integration knowing about one particular mail integration, which it
+deliberately does not. If you want the table, write the automation below.
+
+#### 2. Trigger an automation on the run finishing
+
+The integration fires `media_sync_run_finished` when a run ends, carrying
+everything a message could want. No waiting for the status to settle, no
+follow-up action calls, no entity ids to spell:
 
 ```yaml
 automation:
-  - alias: "Email the Media Sync result"
+  - alias: "Media Sync mail"
     triggers:
-      - trigger: state
-        entity_id: sensor.media_sync_status
-        to:
-          - ok
-          - failed
+      - trigger: event
+        event_type: media_sync_run_finished
+        event_data:
+          worth_reporting: true
     actions:
-      - action: media_sync.get_pending_deletions
-        data:
-          config_entry: 01JQ8ZK4M7WXYZ0123456789AB
-        response_variable: pending
       - action: smtp.send_message
         target:
           entity_id: notify.YOUR_SMTP_ENTITY
         data:
           title: >-
-            Media Sync {{ 'completed' if states('sensor.media_sync_status') == 'ok' else 'FAILED' }}
-            - {{ pending.count }} item(s) to review
-          message: >-
-            Media Sync {{ states('sensor.media_sync_status') }}.
-            {{ pending.count }} item(s) exist on one side only.
-          html: |
-            <html><body style="font-family:system-ui,sans-serif">
-              <h2>Media Sync {{ 'completed' if states('sensor.media_sync_status') == 'ok' else 'failed' }}</h2>
-              <p>
-                Finished {{ states('sensor.media_sync_last_run') }}<br>
-                Took {{ states('sensor.media_sync_last_run_duration') }} seconds<br>
-                Last clean sync {{ states('sensor.media_sync_last_successful_sync') }}
-              </p>
-
-              {% if pending.count > 0 %}
-                <h3>{{ pending.count }} item(s) on one side only</h3>
-                <table cellpadding="6" border="1" style="border-collapse:collapse">
-                  <tr>
-                    <th align="left">Pair</th><th align="left">Folder</th>
-                    <th align="right">Files</th><th align="left">Where</th>
-                    <th align="left">For example</th>
-                  </tr>
-                  {% for g in pending.groups %}
-                    <tr>
-                      <td>{{ g.label }}</td>
-                      <td>{{ g.folder }}</td>
-                      <td align="right">{{ g.count }}</td>
-                      <td>{{ 'Home Assistant only' if g.side == 'local' else 'server only' }}</td>
-                      <td>{{ g.examples | join(', ') }}</td>
-                    </tr>
-                  {% endfor %}
-                </table>
-                <p>Confirm or dismiss these from the repair notification.</p>
-              {% else %}
-                <p>Nothing is waiting on a decision.</p>
-              {% endif %}
-            </body></html>
+            Media Sync {{ trigger.event.data.status }} -
+            {{ trigger.event.data.totals.total }} moved,
+            {{ trigger.event.data.pending.count }} to review
+          message: "{{ trigger.event.data.summary }}"
 ```
 
-Take the `config_entry` value from **Developer tools → Actions**: pick
-**Media Sync: Get pending deletions**, choose your configuration, then switch
-the editor to YAML and copy what it produced.
+`worth_reporting` in the trigger is the same judgement the built-in option
+makes, so the automation stays quiet on a run that did nothing. Drop that line
+to hear about every run.
 
-#### Emailing on a schedule rather than on the result
+The payload:
 
-The automation above is triggered by the run finishing, so by the time it
-sends, the results are in. Starting the run yourself at a fixed time is a
-different shape, and two things go wrong if it is written the same way.
+| Field | |
+| --- | --- |
+| `status` | `ok` or `failed` |
+| `mode` | `sync`, or `dry_run` when it only rehearsed |
+| `direction` | `both`, `pull` or `push` |
+| `started`, `finished`, `duration` | timestamps, and seconds |
+| `worth_reporting` | whether anything happened worth saying |
+| `reasons` | any of `moved`, `review_changed`, `failed` |
+| `totals` | `new`, `updated`, `deleted`, `failed`, `total` |
+| `pairs` | the same per folder pair and direction, with `examples` |
+| `pending` | `count` and `groups`, as *Get pending deletions* returns them |
+| `summary` | the whole thing as readable text, ready to send |
 
-Pressing the button **starts** a run and returns at once. Reading the results
-on the next line reports the *previous* run, and the mail goes out while this
-one is still going. Wait for the status to settle first:
+For an HTML mail, build the body from `pairs` and `pending.groups`:
+
+```jinja
+{% set d = trigger.event.data %}
+<h2>Media Sync {{ d.status }}</h2>
+<p>Took {{ d.duration }} seconds.</p>
+{% if d.totals.total %}
+  <ul>
+  {% for p in d.pairs %}
+    <li>{{ p.pair }} {{ 'to the server' if p.direction == 'push' else 'to Home Assistant' }}:
+        {{ p.new }} new, {{ p.updated }} updated</li>
+  {% endfor %}
+  </ul>
+{% endif %}
+{% if d.pending.count %}
+  <table cellpadding="6" border="1" style="border-collapse:collapse">
+    {% for g in d.pending.groups %}
+      <tr><td>{{ g.label }}</td><td>{{ g.folder }}</td>
+          <td align="right">{{ g.count }}</td>
+          <td>{{ 'Home Assistant only' if g.side == 'local' else 'server only' }}</td></tr>
+    {% endfor %}
+  </table>
+{% endif %}
+```
+
+#### 3. Ask afterwards
+
+`media_sync.get_pending_deletions` and `media_sync.get_changes` return the same
+facts on demand, for an automation that runs on its own schedule rather than on
+the run. Both read the recorded result and do no work on the server.
+
+#### Two things that catch people out
+
+**Do not write `trigger.to_state`** unless a state trigger is the only thing
+that can start the automation. On a time trigger, or when you press **Run
+actions** to test it, there is no such thing and the template fails with
+`'dict object' has no attribute 'to_state'`. With the event above, use
+`trigger.event.data` instead - it is always there.
+
+**Pressing the button does not wait.** `button.press` starts a run and returns
+at once, so reading the results on the next line reports the *previous* run and
+the mail goes out while this one is still going. Triggering on the event avoids
+the problem entirely. If you must start the run yourself and then read it:
 
 ```yaml
-automation:
-  - alias: "Daily media sync, then email"
-    triggers:
-      - trigger: time
-        at: "21:00:00"
-    actions:
       - action: button.press
         target:
           entity_id: button.media_sync_sync_now
-      - wait_for_trigger:
-          - trigger: state
-            entity_id: sensor.media_sync_status
-            to:
-              - ok
-              - failed
-        timeout: "04:00:00"
+      - wait_template: "{{ is_state('sensor.media_sync_status', 'running') }}"
+        timeout: "00:02:00"
         continue_on_timeout: true
-      - action: media_sync.get_pending_deletions
-        data:
-          config_entry: 01JQ8ZK4M7WXYZ0123456789AB
-        response_variable: pending
-      - action: media_sync.get_changes
-        data:
-          config_entry: 01JQ8ZK4M7WXYZ0123456789AB
-        response_variable: changes
-      # ... then smtp.send_message as above
+      - wait_template: "{{ not is_state('sensor.media_sync_status', 'running') }}"
+        timeout: "00:30:00"
+        continue_on_timeout: true
 ```
 
-And **never write `trigger.to_state`** in the message. It exists only when a
-state trigger fired the automation - on a time trigger, or when you press
-**Run actions** to test it, there is no such thing and the template fails with
-`'dict object' has no attribute 'to_state'`. `states('sensor.media_sync_status')`
-is the same answer and works whatever started the run.
-
+`wait_template` rather than `wait_for_trigger`: it passes immediately if the
+condition already holds, where waiting for a state *change* misses a run that
+finished before the wait was registered and then sits until its timeout.
 ### What moved
 
 `media_sync.get_changes` returns what the last run actually transferred:
@@ -523,9 +552,17 @@ falls back to the previous all-or-nothing question.
 
 ## Configuration
 
-Only the scheduled check interval, under **Configure**. Which server and which
-folders are set up in the app's own settings, so the sync script stays usable
-on its own.
+Under **Configure**:
+
+| Setting | Meaning |
+| --- | --- |
+| Run a check every | Minutes between scheduled checks. `0` turns them off, which is the default. |
+| Which way a check should sync | `pull`, `push`, or whatever the app itself is set to. Defaults to `pull`. |
+| Send a summary to | A notify entity to tell when a run ends. Empty sends nothing, which is the default. |
+| When to send a summary | Only when something happened, after every run, or only on failure. |
+
+Which server and which folders are set up in the app's own settings, so the
+sync script stays usable on its own.
 
 ---
 

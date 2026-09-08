@@ -6,6 +6,7 @@ from typing import Any, override
 import voluptuous as vol
 
 from homeassistant.components.hassio import AddonError, AddonState, SupervisorError
+from homeassistant.components.notify import DOMAIN as NOTIFY_DOMAIN
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -14,6 +15,8 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -28,9 +31,13 @@ from .const import (
     CONF_ADDON_SLUG,
     CONF_CHECK_DIRECTION,
     CONF_CHECK_INTERVAL,
+    CONF_NOTIFY_TARGET,
+    CONF_NOTIFY_WHEN,
     DEFAULT_CHECK_DIRECTION,
     DEFAULT_CHECK_INTERVAL,
+    DEFAULT_NOTIFY_WHEN,
     DOMAIN,
+    NOTIFY_WHEN,
 )
 
 
@@ -52,6 +59,19 @@ OPTIONS_SCHEMA = vol.Schema(
             SelectSelectorConfig(
                 options=list(CHECK_DIRECTION_ARGS),
                 translation_key="check_direction",
+            )
+        ),
+        # Leaving this empty is how you say "tell nobody", so it is optional
+        # rather than a required field with an empty default.
+        vol.Optional(CONF_NOTIFY_TARGET): EntitySelector(
+            EntitySelectorConfig(domain=NOTIFY_DOMAIN)
+        ),
+        vol.Required(
+            CONF_NOTIFY_WHEN, default=DEFAULT_NOTIFY_WHEN
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=list(NOTIFY_WHEN),
+                translation_key="notify_when",
             )
         ),
     }
