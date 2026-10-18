@@ -4,8 +4,6 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any, override
 
-import voluptuous as vol
-
 from homeassistant.components.hassio import AddonError, AddonManager, AddonState
 from homeassistant.components.notify import DOMAIN as NOTIFY_DOMAIN
 from homeassistant.config_entries import ConfigEntry
@@ -86,6 +84,25 @@ def _summary_lines(state: SyncState) -> list[str]:
         lines.append("")
         lines.append(state.error)
     return lines
+
+
+def _settled(state: SyncState, *, running: bool) -> SyncState:
+    """Say what the recorded state means, given whether the app is running."""
+    if running:
+        return replace(state, status=STATUS_RUNNING)
+    if state.running:
+        # The container is gone but no result was recorded, so it was killed
+        # before its own cleanup could run.
+        return replace(state, status=STATUS_FAILED)
+    return state
+
+
+# How each reason for a summary reads in the shared log.
+_REASON_WORDS = {
+    "failed": "the run failed",
+    "moved": "files moved",
+    "review_changed": "the review list changed",
+}
 
 
 def _run_payload(
@@ -170,6 +187,11 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         self.next_check: datetime | None = None
         # What the review list looked like when a finished run was last seen.
         self._reported_pending: tuple[int, tuple[str, ...]] | None = None
+        # When the last announced run started, so each run is announced
+        # exactly once however its end was noticed.
+        self._announced: datetime | None = None
+        # Whether the recorded state has been looked at since start-up.
+        self._primed = False
 
     @override
     async def _async_update_data(self) -> SyncState:
@@ -193,12 +215,7 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
             ) from err
 
         running = addon_info.state is AddonState.RUNNING
-        if running:
-            state = replace(state, status=STATUS_RUNNING)
-        elif state.running:
-            # The container is gone but no result was recorded, so it was killed
-            # before its own cleanup could run.
-            state = replace(state, status=STATUS_FAILED)
+        state = _settled(state, running=running)
 
         self.update_interval = (
             UPDATE_INTERVAL_RUNNING if running else UPDATE_INTERVAL_IDLE
@@ -210,22 +227,35 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
     async def _async_report_finished(
         self, state: SyncState, *, running: bool
     ) -> None:
-        """Announce a run that has just ended, once.
+        """Announce a run that has ended, exactly once.
 
-        Only the transition matters. The state file is re-read every few
-        seconds and says the same thing each time, so firing on its contents
-        would announce one run over and over.
+        A run is known by when it started, which the state file records from
+        the moment it begins. Watching for the app to stop was not enough: a
+        run that ended moments before the next one began, or that was over
+        before the first look, was never seen to stop - and so was never
+        announced, and no summary went out for it.
         """
-        was_running = self.data is not None and self.data.status == STATUS_RUNNING
-        if running or not was_running:
+        if not self._primed:
+            # The first look since start-up. Whatever ended before it has
+            # been announced already, or ended while nobody was listening;
+            # announcing it now would repeat itself on every restart. What it
+            # recorded is still the right thing to compare the next run with.
+            self._primed = True
+            if not running:
+                self._announced = state.started
+                self._reported_pending = _pending_signature(state)
+                return
+        if running or state.started is None:
             return
+        if self._announced is not None and state.started <= self._announced:
+            return
+        # Claimed before anything is awaited, so two callers cannot both
+        # announce the same run.
+        self._announced = state.started
 
         moved = any(change.total for change in state.changes)
         failed = state.status == STATUS_FAILED
         signature = _pending_signature(state)
-        # The first run seen after a restart has nothing to compare against.
-        # Saying the review "changed" then would mail on every restart, so it
-        # only counts once there is a previous answer.
         review_moved = (
             self._reported_pending is not None and signature != self._reported_pending
         )
@@ -249,16 +279,31 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
     async def _async_notify(
         self, state: SyncState, payload: dict[str, Any]
     ) -> None:
-        """Send the summary on, if the configuration asks for one."""
+        """Send the summary on, if the configuration asks for one.
+
+        Whatever is decided goes into the shared log, one line per run, so
+        "why did no mail come" can be answered from the app's Log tab rather
+        than guessed at.
+        """
         options = self.config_entry.options
         target = options.get(CONF_NOTIFY_TARGET)
         if not target:
             return
         when = options.get(CONF_NOTIFY_WHEN, DEFAULT_NOTIFY_WHEN)
-        if when == NOTIFY_WHEN_FAILURES:
-            if state.status != STATUS_FAILED:
-                return
-        elif when == NOTIFY_WHEN_CHANGES and not payload["worth_reporting"]:
+        if when == NOTIFY_WHEN_FAILURES and state.status != STATUS_FAILED:
+            await async_log(
+                self.hass,
+                "summary",
+                "not sent - the run did not fail, and only failures are reported",
+            )
+            return
+        if when == NOTIFY_WHEN_CHANGES and not payload["worth_reporting"]:
+            await async_log(
+                self.hass,
+                "summary",
+                "not sent - nothing moved, nothing failed, "
+                "and the review list did not change",
+            )
             return
 
         outcome = "completed" if state.status != STATUS_FAILED else "FAILED"
@@ -271,20 +316,34 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         if payload["duration"] is not None:
             body.append("")
             body.append(f"Took {payload['duration']} seconds.")
+        why = ", ".join(_REASON_WORDS[name] for name in payload["reasons"])
+        # Sent in the background and waited for there, so the outcome can be
+        # logged without holding up the refresh while a mail server answers.
+        self.config_entry.async_create_background_task(
+            self.hass,
+            self._async_send(target, title, "\n".join(body), why or "after every run"),
+            name="media_sync summary",
+        )
+
+    async def _async_send(
+        self, target: str, title: str, message: str, why: str
+    ) -> None:
+        """Hand the summary to the notifier and record how that went."""
         try:
             await self.hass.services.async_call(
                 NOTIFY_DOMAIN,
                 "send_message",
-                {
-                    ATTR_ENTITY_ID: target,
-                    "title": title,
-                    "message": "\n".join(body),
-                },
-                blocking=False,
+                {ATTR_ENTITY_ID: target, "title": title, "message": message},
+                blocking=True,
             )
-        except (HomeAssistantError, vol.Invalid) as err:
-            # A notifier that has gone away must not take the run down with it.
-            LOGGER.warning("Could not send the Media Sync summary: %s", err)
+        except Exception as err:  # noqa: BLE001
+            # Notifiers fail in their own ways - a mail server refusing, an
+            # entity that has gone away - and none of them may take anything
+            # down with it. Whatever it was, the log says so.
+            LOGGER.warning("Could not send the Media Sync summary to %s: %s", target, err)
+            await async_log(self.hass, "summary", f"could not be sent to {target}: {err}")
+            return
+        await async_log(self.hass, "summary", f"sent to {target} ({why})")
 
     def _started_phrase(self) -> str:
         """Describe when the run in progress began, for the error message."""
@@ -341,6 +400,17 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
                 translation_domain=DOMAIN,
                 translation_key="already_running",
                 translation_placeholders={"since": self._started_phrase()},
+            )
+
+        # The run about to start overwrites the last one's result. If that one
+        # ended between two looks, announce it now, while it is still there.
+        try:
+            previous = await self.client.async_get_state()
+        except MediaSyncError:
+            pass
+        else:
+            await self._async_report_finished(
+                _settled(previous, running=False), running=False
             )
 
         await async_log_run_requested(

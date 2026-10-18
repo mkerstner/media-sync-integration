@@ -294,11 +294,21 @@ nothing else, so there is no HTML and no attachment. Producing those would
 mean the integration knowing about one particular mail integration, which it
 deliberately does not. If you want the table, write the automation below.
 
+**Every run says what happened to its summary.** The app's **Log** tab gets
+one line per finished run, so a missing mail has an answer:
+
+```
+2026-10-18 10:21:04  summary sent to notify.send_email_example (files moved)
+2026-10-18 10:31:03  summary not sent - nothing moved, nothing failed, and the review list did not change
+2026-10-18 10:41:05  summary could not be sent to notify.send_email_example: <the notifier's own error>
+```
+
 #### 2. Trigger an automation on the run finishing
 
-The integration fires `media_sync_run_finished` when a run ends, carrying
-everything a message could want. No waiting for the status to settle, no
-follow-up action calls, no entity ids to spell:
+The integration fires `media_sync_run_finished` once for every run that ends,
+carrying everything a message could want - including a run over in seconds,
+and one followed straight away by the next. No waiting for the status to
+settle, no follow-up action calls, no entity ids to spell:
 
 ```yaml
 automation:

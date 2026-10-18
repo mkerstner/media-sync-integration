@@ -37,6 +37,7 @@ from .const import (
     DEFAULT_CHECK_INTERVAL,
     DEFAULT_NOTIFY_WHEN,
     DOMAIN,
+    LOGGER,
     NOTIFY_WHEN,
 )
 
