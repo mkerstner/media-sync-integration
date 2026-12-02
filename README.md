@@ -530,53 +530,60 @@ nothing left to confirm.
 
 ### Reviewing folder by folder
 
-Opening the notification asks what should happen, folder by folder:
+Opening the notification shows every folder the last sync left alone, with
+what has been decided for each so far:
 
 ```
-[ ] Copy all folders
-Or pick folders to copy:    [ ] Documents pull — Notes/draft.md — on the server only
+What should happen?
+The last sync found 8 item(s) in 2 folder(s) ...
+▸ Show all 8 files                          ← folds open into every file, folder by folder
 
-[x] Delete all folders
-Or pick folders to delete:  [ ] Photos pull — 2019/jan — 38 files incl. a.jpg, b.jpg — on Home Assistant only
+  Review and apply - 3 of 8 decided
+  Decide on everything at once
+  Documents · Private/Berliner Ring 38 - 5 files on the server only · undecided
+  Media · Matthias Handy Uploads/2026/10 - 3 files on Home Assistant only · all to copy
 ```
 
-There are two ways to choose. Turn on a toggle to apply that action to *every*
-folder, or leave it off and tick folders in the list below it. Home Assistant
-forms are not reactive, so **the toggle does not tick the boxes for you** —
-while it is on, the list under it is ignored completely.
+**Open a folder** to choose file by file. Its files are listed twice, under
+*Copy* and under *Delete*, each named for the side involved - "Copy to Home
+Assistant", "Delete from the server". Tick each file under what should happen
+to it; a file in neither list stays undecided. Submitting takes you back to
+the folders, where the row now says what you chose.
 
-A whole run usually goes one way, so the toggles are the short path. Reach for
-the lists when it does not.
+**Decide on everything at once** is the short path, since a whole run usually
+goes one way. It replaces earlier choices, and single folders can still be
+opened and changed afterwards.
 
-**Copy** puts files back on the side that is missing them — use it when they
+**Review and apply** shows what the choices come to - how many files are
+copied, which are deleted, file by file, and how many stay undecided - and
+only then carries them out. Until that point nothing happens, so you can go
+back and forth as often as you like.
+
+**Copy** puts files back on the side that is missing them - use it when they
 were added, not deleted. **Delete** removes them from the side that still has
-them — use it when they were deleted on purpose and that should carry across.
+them - use it when they were deleted on purpose and that should carry across.
+Copying is what actually clears an item that was *added* on one side.
 
-Both lists start empty, so nothing happens by default. Anything you leave out
-of both stays pending, so you can decide on part of it now and the rest later.
+Worth knowing:
 
-Copying is what actually clears an item that was *added* on one side. Before
-this the only outcomes were "delete everything" or "leave it", so anything left
-alone came back on every run.
-
-Three things worth knowing:
-
-- **Grouping is presentation only.** Deciding on a folder acts on the recorded
-  candidates inside it and nothing else. A folder holding two candidates
-  usually holds hundreds of correctly synced files, and those are never
-  touched.
-- **The grouping adapts.** It stays as specific as it can and only rolls up to
-  a shallower level when there would otherwise be too many rows.
-- **Rows name files, not just folders.** A row standing for a single file shows
-  that file. A row standing for several shows the count and the first couple of
-  names. Needs app 1.6.0; with an older app the names are derived where possible
-  and otherwise only the count is shown.
+- **Only the listed files are touched.** A folder holding two candidates
+  usually holds hundreds of correctly synced files, and those are never part
+  of the review.
+- **A folder of more than 200 files** is decided as a whole rather than file by
+  file - a form with thousands of boxes helps nobody.
 - **Deletions are re-checked as they are applied.** Anything that has since
-  appeared on the other side is skipped, so a notification can sit unanswered
+  appeared on the other side is skipped, so a review can sit unanswered
   without becoming unsafe.
+- **The review works from a copy** taken when it opens, so a sync starting in
+  the meantime does not change what you are looking at. Applying waits for a
+  running sync to finish - the review says so, and keeps your choices.
 
-This needs Media Sync app 1.5.0 or newer. With an older app the notification
-falls back to the previous all-or-nothing question.
+Choosing file by file needs Media Sync app 2.5.1 or newer; with an older app,
+decide each folder as a whole. An app older than 1.5.0 gets the previous
+all-or-nothing question.
+
+The **Log** tab of the app ends every run with the same folder rows, so what
+is waiting can be read there too.
 
 ## Configuration
 

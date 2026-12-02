@@ -192,6 +192,8 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         self._announced: datetime | None = None
         # Whether the recorded state has been looked at since start-up.
         self._primed = False
+        # The installed app's version, for features that need a newer one.
+        self.app_version: str | None = None
 
     @override
     async def _async_update_data(self) -> SyncState:
@@ -214,6 +216,7 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
+        self.app_version = addon_info.version
         running = addon_info.state is AddonState.RUNNING
         state = _settled(state, running=running)
 
@@ -243,7 +246,8 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
             self._primed = True
             if not running:
                 self._announced = state.started
-                self._reported_pending = _pending_signature(state)
+                if state.finished is not None:
+                    self._reported_pending = _pending_signature(state)
                 return
         if running or state.started is None:
             return
@@ -255,11 +259,18 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
 
         moved = any(change.total for change in state.changes)
         failed = state.status == STATUS_FAILED
-        signature = _pending_signature(state)
-        review_moved = (
-            self._reported_pending is not None and signature != self._reported_pending
-        )
-        self._reported_pending = signature
+        # A run stopped before it could write its result has no review list of
+        # its own - the file still holds the empty one every run starts with.
+        # It says nothing about the review, and the last real list stays the
+        # one to compare the next run with.
+        review_moved = False
+        if state.finished is not None:
+            signature = _pending_signature(state)
+            review_moved = (
+                self._reported_pending is not None
+                and signature != self._reported_pending
+            )
+            self._reported_pending = signature
 
         reasons = [
             name

@@ -90,6 +90,26 @@ DEFAULT_NOTIFY_WHEN: Final = NOTIFY_WHEN_CHANGES
 # Decisions are written here for the app's --resolve run to pick up.
 DECISIONS_PATH: Final = "media_sync/decisions.tsv"
 
+# The complete list of candidates, which the state file only summarises.
+# Read when a review opens, so every file can be shown and chosen.
+PENDING_PATH: Final = "media_sync/pending.tsv"
+
+# Most folders the review offers to open one by one; anything beyond is still
+# covered by deciding on everything at once.
+MAX_REVIEW_FOLDERS: Final = 60
+
+# Most files a folder lists for choosing one by one. A bigger folder is
+# decided as a whole - a form of thousands of boxes helps nobody.
+MAX_REVIEW_ITEMS: Final = 200
+
+# The first app version that acts on a decision naming a single file.
+APP_VERSION_FILE_DECISIONS: Final = "2.5.1"
+
+# Form fields of the review beyond the two lists.
+CONF_FOLDER_ACTION: Final = "folder_action"
+CONF_EVERYTHING: Final = "everything"
+REVIEW_UNDECIDED: Final = "undecided"
+
 ARG_RESOLVE: Final = "--resolve"
 
 ACTION_KEEP: Final = "keep"
@@ -103,17 +123,12 @@ ROOT_GROUP: Final = "(root)"
 SIDE_LOCAL: Final = "local"
 SIDE_REMOTE: Final = "remote"
 
-# Form field holding the folders the user chose to keep.
+# Form field holding the files the user chose to keep.
 CONF_KEEP: Final = "keep"
 
-# Form field holding the folders the user chose to delete. Kept separate from
+# Form field holding the files the user chose to delete. Kept separate from
 # CONF_KEEP so deleting is an outright choice rather than the absence of one.
 CONF_DELETE: Final = "delete"
-
-# "Select all" companions for the two review lists. Home Assistant forms are
-# not reactive, so these stand in for a full list rather than ticking it.
-CONF_KEEP_ALL: Final = "keep_all"
-CONF_DELETE_ALL: Final = "delete_all"
 
 # Example paths shown per review group. Two fits a form row without wrapping.
 MAX_EXAMPLES: Final = 2

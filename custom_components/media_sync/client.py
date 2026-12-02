@@ -13,6 +13,7 @@ from .const import (
     DECISIONS_PATH,
     LOGGER,
     MAX_EXAMPLES,
+    PENDING_PATH,
     REQUEST_PATH,
     ROOT_GROUP,
     STATE_PATH,
@@ -263,6 +264,29 @@ class MediaSyncClient:
         self._state_file = Path(hass.config.path(STATE_PATH))
         self._request_file = Path(hass.config.path(REQUEST_PATH))
         self._decisions_file = Path(hass.config.path(DECISIONS_PATH))
+        self._pending_file = Path(hass.config.path(PENDING_PATH))
+
+    async def async_get_pending_items(self) -> list[tuple[str, str]] | None:
+        """Return every candidate the last run left, as (label, path).
+
+        None when the list cannot be read, so the review can fall back to
+        deciding whole folders rather than pretending there is nothing in them.
+        """
+        return await self._hass.async_add_executor_job(self._read_pending_items)
+
+    def _read_pending_items(self) -> list[tuple[str, str]] | None:
+        """Read the candidate list the app keeps next to the state file."""
+        try:
+            raw = self._pending_file.read_text(encoding="utf-8")
+        except OSError as err:
+            LOGGER.debug("Could not read %s: %s", self._pending_file, err)
+            return None
+        items: list[tuple[str, str]] = []
+        for line in raw.splitlines():
+            label, _side, path = (line.split("\t", 2) + ["", ""])[:3]
+            if label and path:
+                items.append((label, path))
+        return items
 
     async def async_get_state(self) -> SyncState:
         """Return the result the app recorded for its last run."""

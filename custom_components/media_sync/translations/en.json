@@ -93,34 +93,54 @@
     "pending_deletions": {
       "fix_flow": {
         "error": {
-          "both_lists": "A folder cannot be copied and deleted at the same time. Pick one list for it.",
-          "nothing_chosen": "Nothing was chosen. Pick at least one folder to copy or to delete, or close this to decide later."
+          "both_lists": "A file cannot be copied and deleted at the same time. Pick one list for it.",
+          "nothing_chosen": "Nothing is decided yet. Submit to go back to the folders.",
+          "running": "A sync is running right now. Wait for it to finish, then apply - your choices are still here.",
+          "start_failed": "The app could not be started to carry this out. Its log will say why.",
+          "app_too_old": "Choosing file by file needs Media Sync app {version} or newer. Update the app, or decide each folder as a whole."
         },
         "step": {
-          "review": {
-            "description": "The last sync found {count} item(s) that are on one side but not the other, and left them alone.\n\nSomething can be missing because it was deleted there, or because it was just added here — there is no way to tell the two apart, so you decide.\n\n**Copy** — the files were added, and the other side should get them.\n\n**Delete** — the files were deleted on purpose, and the side that still has them should let them go.\n\n**There are two ways to choose.** Turn on a toggle to apply that action to *every* folder, or leave it off and tick folders in the list below it. The toggle does not tick the boxes for you — while it is on, the list under it is ignored completely.\n\nA whole run usually goes one way, so the toggles are the short path. Reach for the lists when it does not.\n\nAnything you leave out of both stays pending, so you can decide part of it now and the rest later. Only the items counted here are touched — files already in sync are never affected.",
+          "overview": {
             "title": "What should happen?",
+            "description": "The last sync found {count} item(s) in {folders} folder(s) that are on one side but not the other, and left them alone.\n\nSomething can be missing because it was deleted there, or because it was just added here - there is no way to tell the two apart, so you decide. **Copy** gives the other side the files. **Delete** removes them from the side that still has them.\n\nOpen a folder to choose file by file, or decide on everything at once. Nothing is carried out until you review and apply, and anything left undecided stays in the review for later.{more}\n\n{files}"
+          },
+          "folder": {
+            "title": "{folder}",
+            "description": "{pair} · {count} file(s) {where}.\n\nTick each file under what should happen to it. A file in neither list stays undecided. Your choices are kept when you go back to the folders, and nothing happens until you review and apply.",
             "data": {
-              "keep_all": "Copy all folders",
-              "keep": "Or pick folders to copy",
-              "delete_all": "Delete all folders",
-              "delete": "Or pick folders to delete"
+              "keep": "{copy_to}",
+              "delete": "{delete_from}"
             },
             "data_description": {
-              "keep_all": "Applies to every folder found. The list below is ignored.",
-              "keep": "Only used when the toggle above is off.",
-              "delete_all": "Applies to every folder found. The list below is ignored.",
-              "delete": "Only used when the toggle above is off."
+              "keep": "The files were added, and the other side should get them.",
+              "delete": "The files were deleted on purpose, and this copy should go too."
+            }
+          },
+          "folder_whole": {
+            "title": "{folder}",
+            "description": "{pair} · {count} files {where} - too many to list one by one, so this folder is decided as a whole.",
+            "data": {
+              "folder_action": "All {count} files"
+            }
+          },
+          "everything": {
+            "title": "Decide on everything at once",
+            "description": "Applies to all {count} item(s) in {folders} folder(s), replacing whatever was chosen before. A whole run usually goes one way, so this is the short path - you can still open single folders afterwards and change them.",
+            "data": {
+              "everything": "Every item"
             }
           },
           "apply": {
-            "description": "**Copy to the other side:** {keep_count} item(s)\n\n**Delete for good:** {delete_count} item(s)\n\n{delete_list}\n\n**Left pending:** {skipped_count} item(s)\n\nDeletions are checked once more as they are applied, so anything that has since appeared on the other side is left alone.",
-            "title": "Confirm these choices"
+            "title": "Review and apply",
+            "description": "**Copy to the other side:** {keep_count} item(s)\n\n**Delete for good:** {delete_count} item(s)\n\n{delete_list}\n\n**Left undecided:** {skipped_count} item(s)\n\nDeletions are checked once more as they are applied, so anything that has since appeared on the other side is left alone. Submit to carry this out, or close this to keep thinking - nothing has happened yet."
           },
           "confirm": {
             "description": "The last sync found {count} item(s) that are on one side but not the other, and left them alone.\n\n{deletions}\n\nSomething can be missing because it was deleted there, or because it was just added here — there is no way to tell the two apart. If you confirm, the sync runs again and removes these items for good. The list is checked again at that moment, so anything that changed in the meantime is taken into account.\n\nUpdate the Media Sync app to review these folder by folder and choose what to keep.",
             "title": "Confirm these deletions"
           }
+        },
+        "abort": {
+          "nothing_pending": "Nothing is waiting for a decision any more."
         }
       },
       "title": "Media Sync found {count} item(s) to review"
@@ -146,6 +166,20 @@
         "changes": "Only when something happened",
         "always": "After every run",
         "failures": "Only when a run fails"
+      }
+    },
+    "folder_action": {
+      "options": {
+        "undecided": "Leave undecided",
+        "keep": "Copy to the other side",
+        "delete": "Delete for good"
+      }
+    },
+    "everything_action": {
+      "options": {
+        "keep": "Copy them all to the other side",
+        "delete": "Delete them all for good",
+        "undecided": "Leave them all undecided"
       }
     }
   },
