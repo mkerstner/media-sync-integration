@@ -7,7 +7,9 @@
 
 <a href="https://github.com/mkerstner/media-sync-integration/releases"><img alt="Release" src="https://img.shields.io/github/v/release/mkerstner/media-sync-integration?style=flat-square"></a>
 <a href="https://github.com/mkerstner/media-sync"><img alt="App" src="https://img.shields.io/badge/companion-app-03a9f4?style=flat-square"></a>
-<a href="https://hacs.xyz"><img alt="HACS" src="https://img.shields.io/badge/HACS-custom-41bdf5?style=flat-square"></a>
+<!-- ha-marketplace:exclude-start -->
+<a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=mkerstner&repository=media-sync-integration&category=integration"><img alt="Marketplace" src="https://img.shields.io/badge/Marketplace-add_from_link-41bdf5?style=flat-square"></a>
+<!-- ha-marketplace:exclude-end -->
 
 </div>
 
@@ -19,15 +21,31 @@ your media library and a remote server in sync in both directions.
 
 The app does the syncing. This integration gives it a face in Home Assistant.
 
+<!-- ha-marketplace:exclude-start -->
 ## Install
 
-Needs [HACS](https://hacs.xyz), and the Media Sync app installed first.
+Install the [Media Sync app](https://github.com/mkerstner/media-sync) first.
+The integration comes from the Home Assistant **Marketplace**, which replaced
+HACS in Home Assistant 2026.11.
 
-1. In HACS, go to **⋮ → Custom repositories** and add
-   `https://github.com/mkerstner/media-sync-integration` with the category **Integration**.
-2. Install **Media Sync** and restart Home Assistant.
-3. Go to **Settings → Devices & services → Add integration** and pick
-   **Media Sync**. It only asks you to confirm.
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkerstner&repository=media-sync-integration&category=integration)
+
+1. Select the button above - or go to **Settings → Marketplace**, select
+   **Add from link** in the upper-right corner, enter
+   `mkerstner/media-sync-integration` and select **Add**. The first time, the
+   Marketplace asks you to connect a GitHub account.
+2. Open **Media Sync** and install it. It goes straight on to setup, which
+   only asks you to confirm - no restart needed.
+
+Updates arrive under **Settings → Updates**, like Home Assistant's own, with
+the release notes alongside. Installing an update does need a restart.
+
+On Home Assistant older than 2026.11 it installs through HACS instead: **⋮ →
+Custom repositories**, add `https://github.com/mkerstner/media-sync-integration`
+with the category **Integration**, install **Media Sync**, restart, then add it
+under **Settings → Devices & services → Add integration**. Updating Home
+Assistant moves it over to the Marketplace by itself.
+<!-- ha-marketplace:exclude-end -->
 
 ## What you get
 
