@@ -194,6 +194,11 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         self._primed = False
         # The installed app's version, for features that need a newer one.
         self.app_version: str | None = None
+        # Choices made in the review and not applied yet, so closing it does
+        # not lose them: (label, path) for single files, (label, folder) for
+        # folders decided as a whole. Held for as long as Home Assistant runs.
+        self.review_choices: dict[tuple[str, str], str] = {}
+        self.review_whole: dict[tuple[str, str], str] = {}
 
     @override
     async def _async_update_data(self) -> SyncState:

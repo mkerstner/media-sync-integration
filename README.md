@@ -449,7 +449,7 @@ pairs:
     failed: 0
     total: 15
     examples:
-      - Matthias/Documents/Work/notes.md
+      - Alex/Documents/Work/notes.md
 ```
 
 Counts are exact. `examples` is a handful per pair, for the same reason the
@@ -538,17 +538,18 @@ What should happen?
 The last sync found 8 item(s) in 2 folder(s) ...
 ▸ Show all 8 files                          ← folds open into every file, folder by folder
 
-  Review and apply - 3 of 8 decided
+  Review and apply - 3 of 8 decided, not applied yet
   Decide on everything at once
-  Documents · Private/Berliner Ring 38 - 5 files on the server only · undecided
-  Media · Matthias Handy Uploads/2026/10 - 3 files on Home Assistant only · all to copy
+  Documents · Private/Tax 2026 - 5 files on the server only · undecided
+  Media · Phone Uploads/2026/10 - 3 files on Home Assistant only · all to copy
 ```
 
 **Open a folder** to choose file by file. Its files are listed twice, under
 *Copy* and under *Delete*, each named for the side involved - "Copy to Home
 Assistant", "Delete from the server". Tick each file under what should happen
-to it; a file in neither list stays undecided. Submitting takes you back to
-the folders, where the row now says what you chose.
+to it; a file in neither list stays undecided. **Done with this folder** only
+notes the choices and takes you back to the folders, where the row now says
+what you chose.
 
 **Decide on everything at once** is the short path, since a whole run usually
 goes one way. It replaces earlier choices, and single folders can still be
@@ -556,8 +557,13 @@ opened and changed afterwards.
 
 **Review and apply** shows what the choices come to - how many files are
 copied, which are deleted, file by file, and how many stay undecided - and
-only then carries them out. Until that point nothing happens, so you can go
+**Apply now** carries them out. Until that point nothing happens, so you can go
 back and forth as often as you like.
+
+Choices that have not been applied are kept when you close the review, and the
+overview says so ("not applied yet"). They are dropped for anything that is no
+longer waiting, after they have been applied, and when Home Assistant
+restarts.
 
 **Copy** puts files back on the side that is missing them - use it when they
 were added, not deleted. **Delete** removes them from the side that still has

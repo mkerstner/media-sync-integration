@@ -190,9 +190,11 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         self.entry = entry
         self._rows: list[_Row] = []
         # (label, path) -> keep or delete, for rows whose files are known.
+        # (label, folder) -> keep or delete, for rows decided only as a whole.
+        # Both are the coordinator's, so choices not applied yet are still
+        # there when the review is opened again.
         self._choices: dict[tuple[str, str], str] = {}
-        # Row index -> keep or delete, for rows decided only as a whole.
-        self._whole: dict[int, str] = {}
+        self._whole: dict[tuple[str, str], str] = {}
         self._current = 0
 
     @override
@@ -214,7 +216,32 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         self._rows = _build_rows(groups, items)
         if not self._rows:
             return self.async_abort(reason="nothing_pending")
+        self._restore_choices()
         return await self.async_step_overview()
+
+    def _restore_choices(self) -> None:
+        """Pick up the choices made last time, for what is still waiting.
+
+        Closing the review used to lose every choice that had not been
+        applied, and nothing said that they had not been. Choices for items
+        that are no longer waiting are dropped, so a choice is never carried
+        over to something it was not made for.
+        """
+        coordinator = self.entry.runtime_data
+        files = {
+            (row.group.label, path) for row in self._rows for path in row.items or []
+        }
+        folders = {
+            (row.group.label, row.group.folder)
+            for row in self._rows
+            if row.items is None
+        }
+        for key in [key for key in coordinator.review_choices if key not in files]:
+            del coordinator.review_choices[key]
+        for key in [key for key in coordinator.review_whole if key not in folders]:
+            del coordinator.review_whole[key]
+        self._choices = coordinator.review_choices
+        self._whole = coordinator.review_whole
 
     # ---- what has been decided ------------------------------------------
 
@@ -222,7 +249,7 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         """Each candidate's choice in one row, or the whole row's."""
         row = self._rows[index]
         if row.items is None:
-            return [self._whole.get(index)] * row.count
+            return [self._whole.get((row.group.label, row.group.folder))] * row.count
         label = row.group.label
         return [self._choices.get((label, path)) for path in row.items]
 
@@ -230,10 +257,11 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         """Decide a whole row, or clear it with None."""
         row = self._rows[index]
         if row.items is None:
+            key = (row.group.label, row.group.folder)
             if action:
-                self._whole[index] = action
+                self._whole[key] = action
             else:
-                self._whole.pop(index, None)
+                self._whole.pop(key, None)
             return
         for path in row.items:
             if action:
@@ -276,8 +304,13 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         """List every folder with its state, plus the two ways forward."""
         total = sum(row.count for row in self._rows)
         decided = self._decided()
+        # Said plainly: a choice made in a folder is only noted, and closing
+        # the review without applying used to look as if it had been done.
+        apply = f"Review and apply - {decided} of {total} decided"
+        if decided:
+            apply += ", not applied yet"
         options: dict[str, str] = {
-            "apply": f"Review and apply - {decided} of {total} decided",
+            "apply": apply,
             "everything": "Decide on everything at once",
         }
         for index, row in enumerate(self._rows[:MAX_REVIEW_FOLDERS]):
@@ -387,6 +420,7 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 ),
                 errors=errors,
                 description_placeholders=placeholders,
+                last_step=False,
             )
 
         label = row.group.label
@@ -420,6 +454,9 @@ class PendingDeletionsRepairFlow(RepairsFlow):
             data_schema=self.add_suggested_values_to_schema(schema, suggested),
             errors=errors,
             description_placeholders=placeholders,
+            # The button only notes the choices and goes back to the folders.
+            # A plain "Submit" here read as if the files were dealt with.
+            last_step=False,
         )
 
     async def async_step_folder(
@@ -487,6 +524,7 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 "count": str(total),
                 "folders": str(len(self._rows)),
             },
+            last_step=False,
         )
 
     # ---- carrying it out --------------------------------------------------
@@ -554,7 +592,8 @@ class PendingDeletionsRepairFlow(RepairsFlow):
             keep += choices.count(ACTION_KEEP)
             delete += choices.count(ACTION_DELETE)
             if row.items is None:
-                if self._whole.get(index) == ACTION_DELETE:
+                # A whole row has one choice, repeated for each of its files.
+                if choices and choices[0] == ACTION_DELETE:
                     doomed.append(
                         f"- {_code(row.folder)} - all "
                         f"{_plural(row.count, 'file', 'files')} {_side_phrase(row.group.side)}"
@@ -608,6 +647,9 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 except HomeAssistantError:
                     errors["base"] = "start_failed"
                 else:
+                    # Carried out, so there is nothing left to remember.
+                    coordinator.review_choices.clear()
+                    coordinator.review_whole.clear()
                     return self.async_create_entry(data={})
 
         return self.async_show_form(
@@ -615,6 +657,7 @@ class PendingDeletionsRepairFlow(RepairsFlow):
             data_schema=vol.Schema({}),
             errors=errors,
             description_placeholders=placeholders,
+            last_step=True,
         )
 
     # ---- an app too old to group -----------------------------------------
