@@ -114,6 +114,10 @@ APP_VERSION_FILE_DECISIONS: Final = "2.5.1"
 CONF_FOLDER_ACTION: Final = "folder_action"
 CONF_EVERYTHING: Final = "everything"
 REVIEW_UNDECIDED: Final = "undecided"
+# The choice at the top of a folder's form that applies to all its files, and
+# its default, which leaves the decision to the ticks below.
+CONF_FOLDER_ALL: Final = "folder_all"
+FOLDER_AS_TICKED: Final = "as_ticked"
 
 ARG_RESOLVE: Final = "--resolve"
 

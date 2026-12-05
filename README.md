@@ -551,6 +551,12 @@ to it; a file in neither list stays undecided. **Done with this folder** only
 notes the choices and takes you back to the folders, where the row now says
 what you chose.
 
+To decide a whole folder at once, use **Every file in this folder** at the top
+of its form: *Copy all*, *Delete all* or *Leave all undecided* apply to every
+file and override the ticks below, while *As ticked below* (the default) leaves
+it to the ticks. For "all but a few", choose *Delete all*, then open the folder
+again - every file is ticked - and untick the few.
+
 A folder's form starts with where the folder is, on both sides, and which side
 is missing the files:
 

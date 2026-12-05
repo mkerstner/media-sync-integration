@@ -31,8 +31,10 @@ from .const import (
     CONF_DELETE,
     CONF_EVERYTHING,
     CONF_FOLDER_ACTION,
+    CONF_FOLDER_ALL,
     CONF_KEEP,
     DOMAIN,
+    FOLDER_AS_TICKED,
     ISSUE_PENDING_DELETIONS,
     MAX_LISTED_DELETIONS,
     MAX_REVIEW_FOLDERS,
@@ -96,6 +98,15 @@ def _side_phrase(side: str) -> str:
     if side == SIDE_REMOTE:
         return "on the server only"
     return "on one side only"
+
+
+def _sides(side: str) -> tuple[str, str]:
+    """Where copying takes a group's files, and where deleting removes them."""
+    if side == SIDE_LOCAL:
+        return "to the server", "from Home Assistant"
+    if side == SIDE_REMOTE:
+        return "to Home Assistant", "from the server"
+    return "to the other side", "for good"
 
 
 def _escape(text: str) -> str:
@@ -474,19 +485,14 @@ class PendingDeletionsRepairFlow(RepairsFlow):
 
     def _folder_placeholders(self, row: _Row) -> dict[str, str]:
         """What a folder's form says about it."""
-        if row.group.side == SIDE_LOCAL:
-            copy_to, delete_from = "Copy to the server", "Delete from Home Assistant"
-        elif row.group.side == SIDE_REMOTE:
-            copy_to, delete_from = "Copy to Home Assistant", "Delete from the server"
-        else:
-            copy_to, delete_from = "Copy to the other side", "Delete for good"
+        to, away = _sides(row.group.side)
         return {
             "pair": row.pair,
             "folder": row.folder,
             "count": str(row.count),
             "where": _side_phrase(row.group.side),
-            "copy_to": copy_to,
-            "delete_from": delete_from,
+            "copy_to": f"Copy {to}",
+            "delete_from": f"Delete {away}",
             "location": self._location(row),
         }
 
@@ -574,13 +580,32 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         list_config = SelectSelectorConfig(
             options=options, multiple=True, mode=SelectSelectorMode.LIST
         )
+        # A form cannot tick its own boxes, so "all" is a choice of its own,
+        # carried out when the form is sent. It overrides the ticks.
+        to, away = _sides(row.group.side)
+        them = "the file" if row.count == 1 else f"all {row.count}"
+        all_config = SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=FOLDER_AS_TICKED, label="As ticked below"),
+                SelectOptionDict(value=ACTION_KEEP, label=f"Copy {them} {to}"),
+                SelectOptionDict(value=ACTION_DELETE, label=f"Delete {them} {away}"),
+                SelectOptionDict(
+                    value=REVIEW_UNDECIDED, label=f"Leave {them} undecided"
+                ),
+            ],
+            mode=SelectSelectorMode.LIST,
+        )
         schema = vol.Schema(
             {
+                vol.Required(CONF_FOLDER_ALL, default=FOLDER_AS_TICKED): SelectSelector(
+                    all_config
+                ),
                 vol.Optional(CONF_KEEP): SelectSelector(list_config),
                 vol.Optional(CONF_DELETE): SelectSelector(list_config),
             }
         )
         suggested = {
+            CONF_FOLDER_ALL: FOLDER_AS_TICKED,
             CONF_KEEP: [
                 path
                 for path in row.items
@@ -609,6 +634,13 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         if user_input is None:
             return self._show_folder()
         row = self._rows[self._current]
+        everything = user_input.get(CONF_FOLDER_ALL, FOLDER_AS_TICKED)
+        if everything in (ACTION_KEEP, ACTION_DELETE, REVIEW_UNDECIDED):
+            # Every file of the folder, whatever is ticked below.
+            self._set_row(
+                self._current, None if everything == REVIEW_UNDECIDED else everything
+            )
+            return await self.async_step_overview()
         keep = set(user_input.get(CONF_KEEP, []))
         delete = set(user_input.get(CONF_DELETE, []))
         if keep & delete:

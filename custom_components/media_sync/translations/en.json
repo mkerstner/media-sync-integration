@@ -106,12 +106,14 @@
           },
           "folder": {
             "title": "{folder}",
-            "description": "{location}\n\nNewest first. Next to each file: its size and when it was last modified, on the side that has it, and - where known - when it was deleted on the server or since when it has been on one side only.\n\nTick each file under what should happen to it. A file in neither list stays undecided. Your choices are kept when you go back to the folders, even if you close the review, and nothing happens until you review and apply.",
+            "description": "{location}\n\nNewest first. Next to each file: its size and when it was last modified, on the side that has it, and - where known - when it was deleted on the server or since when it has been on one side only.\n\nChoose what happens to every file at once, or tick each file under what should happen to it. A file in neither list stays undecided. Your choices are kept when you go back to the folders, even if you close the review, and nothing happens until you review and apply.",
             "data": {
+              "folder_all": "Every file in this folder",
               "keep": "{copy_to}",
               "delete": "{delete_from}"
             },
             "data_description": {
+              "folder_all": "Applies to every file in this folder and overrides the ticks below. Leave it on \"As ticked below\" to decide file by file.",
               "keep": "The files were added, and the other side should get them.",
               "delete": "The files were deleted on purpose, and this copy should go too."
             },
