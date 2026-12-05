@@ -551,6 +551,22 @@ to it; a file in neither list stays undecided. **Done with this folder** only
 notes the choices and takes you back to the folders, where the row now says
 what you chose.
 
+A folder's form starts with where the folder is, on both sides, and which side
+is missing the files:
+
+```
+Media › Istanbul Anna · 3 files on Home Assistant only
+
+On Home Assistant: /media/Media/Istanbul Anna
+On the server: /NAS/Media/Istanbul Anna · not there · open in Nextcloud · trash bin
+```
+
+With Nextcloud, **open in Nextcloud** shows that folder in its web interface,
+and **trash bin** appears when files of the folder were deleted there and can
+still be restored. Over SSH the server folder is given as `user@host:path`.
+This needs Media Sync app 2.6.1. The list of deletions before **Apply now**
+names the pair with each file.
+
 Each file comes with what is known about it, newest first:
 
 ```

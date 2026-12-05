@@ -29,6 +29,30 @@ STATUSES: Final = [STATUS_IDLE, STATUS_RUNNING, STATUS_OK, STATUS_FAILED]
 
 
 @dataclass(frozen=True, kw_only=True)
+class PairLocation:
+    """Where a folder pair lives, as the app reports it (from app 2.6.1).
+
+    local is the folder on Home Assistant, server the folder on the server -
+    as Nextcloud's file list shows it, or user@host:path over SSH - and web
+    the address of Nextcloud's web interface, when there is one. The folders
+    end in a slash.
+    """
+
+    local: str = ""
+    server: str = ""
+    web: str = ""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Parse one entry of the state file's pairs list."""
+        return cls(
+            local=str(data.get("local") or ""),
+            server=str(data.get("server") or ""),
+            web=str(data.get("web") or "").rstrip("/"),
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
 class ItemDetails:
     """What the app knows about one item in the review.
 
@@ -207,6 +231,8 @@ class SyncState:
     # total once a run turns up more candidates than the cap.
     pending_count: int = 0
     changes: list[ChangeGroup] = field(default_factory=list)
+    # Pair name -> where it lives. Empty with an app before 2.6.1.
+    pairs: dict[str, PairLocation] = field(default_factory=dict)
     error: str | None = None
 
     @property
@@ -253,6 +279,11 @@ class SyncState:
                 if isinstance(item, dict)
                 and (change := ChangeGroup.from_dict(item))
             ],
+            pairs={
+                str(item["name"]): PairLocation.from_dict(item)
+                for item in (data.get("pairs") or [])
+                if isinstance(item, dict) and item.get("name")
+            },
             error=data.get("error") or None,
         )
 

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast, override
+from urllib.parse import quote
 
 from awesomeversion import AwesomeVersion
 import voluptuous as vol
@@ -21,7 +22,7 @@ from homeassistant.helpers.selector import (
 
 from homeassistant.util import dt as dt_util
 
-from .client import ItemDetails, PendingGroup, SyncState
+from .client import ItemDetails, PairLocation, PendingGroup, SyncState
 from .const import (
     ACTION_DELETE,
     ACTION_KEEP,
@@ -154,6 +155,12 @@ def _window(since_from: datetime | None, since_to: datetime | None) -> str:
     return f"on one side only since {span}"
 
 
+def _trim(path: str) -> str:
+    """A folder without its trailing slash, unless that would leave nothing."""
+    trimmed = path.rstrip("/")
+    return path if not trimmed or trimmed.endswith(":") else trimmed
+
+
 def _describe(details: ItemDetails | None) -> str:
     """What is known about an item, to follow its name."""
     if details is None:
@@ -259,6 +266,8 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         self._whole: dict[tuple[str, str], str] = {}
         # (label, path) -> what the app knows about the item.
         self._details: dict[tuple[str, str], ItemDetails] = {}
+        # Pair name -> where it lives on both sides.
+        self._pairs: dict[str, PairLocation] = {}
         self._current = 0
 
     @override
@@ -278,6 +287,7 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         # meaning what they meant when they were made.
         items = await coordinator.client.async_get_pending_items()
         self._details = await coordinator.client.async_get_pending_details()
+        self._pairs = coordinator.data.pairs
         self._rows = _build_rows(groups, items)
         if not self._rows:
             return self.async_abort(reason="nothing_pending")
@@ -477,7 +487,53 @@ class PendingDeletionsRepairFlow(RepairsFlow):
             "where": _side_phrase(row.group.side),
             "copy_to": copy_to,
             "delete_from": delete_from,
+            "location": self._location(row),
         }
+
+    def _location(self, row: _Row) -> str:
+        """Where a folder is, on both sides, for the top of its form.
+
+        The title only names the folder within its pair. Without where that
+        is, an old photo and a new one look the same.
+        """
+        heading = (
+            f"**{_escape(row.pair)} › {_escape(row.folder)}** · "
+            f"{_plural(row.count, 'file', 'files')} {_side_phrase(row.group.side)}"
+        )
+        where = self._pairs.get(row.pair)
+        if where is None or not (where.local or where.server):
+            return heading
+        inside = "" if row.group.folder == ROOT_GROUP else f"{row.group.folder}/"
+        missing = " · not there"
+        lines: list[str] = []
+        if where.local:
+            lines.append(
+                f"On Home Assistant: {_code(_trim(where.local + inside))}"
+                f"{missing if row.group.side == SIDE_REMOTE else ''}"
+            )
+        if where.server:
+            server = _trim(where.server + inside)
+            line = (
+                f"On the server: {_code(server)}"
+                f"{missing if row.group.side == SIDE_LOCAL else ''}"
+            )
+            if where.web:
+                line += (
+                    f" · [open in Nextcloud]({where.web}/index.php/apps/files/"
+                    f"?dir={quote(server, safe='/')})"
+                )
+                if any(
+                    (details := self._details.get((row.group.label, path)))
+                    and details.deleted
+                    for path in row.items or []
+                ):
+                    line += (
+                        f" · [trash bin]({where.web}/index.php/apps/files/"
+                        "?view=trashbin)"
+                    )
+            lines.append(line)
+        # Two spaces end a line in markdown without starting a new paragraph.
+        return f"{heading}\n\n" + "  \n".join(lines)
 
     def _show_folder(self, errors: dict[str, str] | None = None) -> RepairsFlowResult:
         """List a folder's files under the two actions, as chosen so far."""
@@ -682,14 +738,15 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 # A whole row has one choice, repeated for each of its files.
                 if choices and choices[0] == ACTION_DELETE:
                     doomed.append(
-                        f"- {_code(row.folder)} - all "
+                        f"- {_code(f'{row.pair} › {row.folder}')} - all "
                         f"{_plural(row.count, 'file', 'files')} {_side_phrase(row.group.side)}"
                     )
                 continue
             for path, choice in zip(row.items, choices, strict=True):
                 if choice == ACTION_DELETE:
                     doomed.append(
-                        f"- {_code(path)} - {_side_phrase(row.group.side)}"
+                        f"- {_code(f'{row.pair} › {path}')} - "
+                        f"{_side_phrase(row.group.side)}"
                         f"{self._detail(row, path)}"
                     )
         total = sum(row.count for row in self._rows)
