@@ -1,6 +1,7 @@
 """Repairs for the Media Sync integration."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast, override
 
 from awesomeversion import AwesomeVersion
@@ -18,7 +19,9 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
-from .client import PendingGroup, SyncState
+from homeassistant.util import dt as dt_util
+
+from .client import ItemDetails, PendingGroup, SyncState
 from .const import (
     ACTION_DELETE,
     ACTION_KEEP,
@@ -110,6 +113,65 @@ def _plural(count: int, one: str, many: str) -> str:
     return f"{count} {one if count == 1 else many}"
 
 
+def _format_size(size: int) -> str:
+    """A size the way a file manager shows it."""
+    if size < 1024:
+        return f"{size} B"
+    value = float(size)
+    for unit in ("KB", "MB", "GB", "TB"):
+        value /= 1024
+        if value < 1024 or unit == "TB":
+            break
+    return f"{value:.1f} {unit}" if value < 100 else f"{value:.0f} {unit}"
+
+
+def _day(moment: datetime, *, year: bool = True) -> str:
+    """A date in Home Assistant's time zone, such as 3 Dec 2026."""
+    local = dt_util.as_local(moment)
+    return f"{local.day} {local:%b %Y}" if year else f"{local.day} {local:%b}"
+
+
+def _when(moment: datetime) -> str:
+    """A date and time in Home Assistant's time zone."""
+    return f"{_day(moment)}, {dt_util.as_local(moment):%H:%M}"
+
+
+def _window(since_from: datetime | None, since_to: datetime | None) -> str:
+    """When an item became one-sided, as closely as it is known."""
+    if since_to is None:
+        return ""
+    if since_from is None:
+        return f"found on one side only on {_when(since_to)}"
+    start, end = dt_util.as_local(since_from), dt_util.as_local(since_to)
+    if start.date() == end.date():
+        span = f"{_day(end)}, {start:%H:%M}–{end:%H:%M}"
+    elif (start.year, start.month) == (end.year, end.month):
+        span = f"{start.day}–{end.day} {end:%b %Y}"
+    elif start.year == end.year:
+        span = f"{_day(start, year=False)} – {_day(end)}"
+    else:
+        span = f"{_day(start)} – {_day(end)}"
+    return f"on one side only since {span}"
+
+
+def _describe(details: ItemDetails | None) -> str:
+    """What is known about an item, to follow its name."""
+    if details is None:
+        return ""
+    parts: list[str] = []
+    if details.is_dir:
+        parts.append("folder")
+    elif details.size is not None:
+        parts.append(_format_size(details.size))
+    if details.modified is not None:
+        parts.append(f"modified {_when(details.modified)}")
+    if details.deleted is not None:
+        parts.append(f"deleted on the server {_when(details.deleted)}")
+    elif window := _window(details.since_from, details.since_to):
+        parts.append(window)
+    return "".join(f" · {part}" for part in parts)
+
+
 @dataclass(kw_only=True)
 class _Row:
     """One folder the review shows, with the candidates inside it.
@@ -195,6 +257,8 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         # there when the review is opened again.
         self._choices: dict[tuple[str, str], str] = {}
         self._whole: dict[tuple[str, str], str] = {}
+        # (label, path) -> what the app knows about the item.
+        self._details: dict[tuple[str, str], ItemDetails] = {}
         self._current = 0
 
     @override
@@ -213,11 +277,29 @@ class PendingDeletionsRepairFlow(RepairsFlow):
         # is open replaces the live list, and choices made here must keep
         # meaning what they meant when they were made.
         items = await coordinator.client.async_get_pending_items()
+        self._details = await coordinator.client.async_get_pending_details()
         self._rows = _build_rows(groups, items)
         if not self._rows:
             return self.async_abort(reason="nothing_pending")
+        # Newest first within a folder: what changed most recently is usually
+        # what the review is about. Items without a time keep their order,
+        # after the rest.
+        for row in self._rows:
+            if row.items:
+                row.items.sort(key=lambda path, row=row: self._age(row, path))
         self._restore_choices()
         return await self.async_step_overview()
+
+    def _detail(self, row: _Row, path: str) -> str:
+        """What is known about one item of a row, to follow its name."""
+        return _describe(self._details.get((row.group.label, path)))
+
+    def _age(self, row: _Row, path: str) -> float:
+        """A sort key that puts the most recently modified item first."""
+        details = self._details.get((row.group.label, path))
+        if details is None or details.modified is None:
+            return float("inf")
+        return -details.modified.timestamp()
 
     def _restore_choices(self) -> None:
         """Pick up the choices made last time, for what is still waiting.
@@ -354,11 +436,14 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 f"({_side_phrase(row.group.side)})"
             )
             names = (
-                [row.relative(path) for path in row.items]
+                [
+                    f"{_code(row.relative(path))}{self._detail(row, path)}"
+                    for path in row.items
+                ]
                 if row.items is not None
-                else list(row.group.examples)
+                else [_code(name) for name in row.group.examples]
             )[: MAX_SHOWN_FILES - shown]
-            lines.extend(f"- {_code(name)}" for name in names)
+            lines.extend(f"- {name}" for name in names)
             shown += len(names)
             if len(names) < row.count:
                 lines.append(f"- … {_plural(row.count, 'file', 'files')} in all")
@@ -425,7 +510,9 @@ class PendingDeletionsRepairFlow(RepairsFlow):
 
         label = row.group.label
         options = [
-            SelectOptionDict(value=path, label=row.relative(path))
+            SelectOptionDict(
+                value=path, label=f"{row.relative(path)}{self._detail(row, path)}"
+            )
             for path in row.items
         ]
         list_config = SelectSelectorConfig(
@@ -601,7 +688,10 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 continue
             for path, choice in zip(row.items, choices, strict=True):
                 if choice == ACTION_DELETE:
-                    doomed.append(f"- {_code(path)} - {_side_phrase(row.group.side)}")
+                    doomed.append(
+                        f"- {_code(path)} - {_side_phrase(row.group.side)}"
+                        f"{self._detail(row, path)}"
+                    )
         total = sum(row.count for row in self._rows)
         if len(doomed) > MAX_LISTED_DELETIONS:
             doomed = doomed[:MAX_LISTED_DELETIONS] + [

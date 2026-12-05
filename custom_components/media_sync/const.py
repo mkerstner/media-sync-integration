@@ -94,6 +94,11 @@ DECISIONS_PATH: Final = "media_sync/decisions.tsv"
 # Read when a review opens, so every file can be shown and chosen.
 PENDING_PATH: Final = "media_sync/pending.tsv"
 
+# What the app knows about each candidate: size and modification time from
+# the side that has it, when it became one-sided, and when it was deleted on
+# the server. Written from app 2.6.0; the review shows less without it.
+PENDING_INFO_PATH: Final = "media_sync/pending-info.tsv"
+
 # Most folders the review offers to open one by one; anything beyond is still
 # covered by deciding on everything at once.
 MAX_REVIEW_FOLDERS: Final = 60

@@ -551,6 +551,28 @@ to it; a file in neither list stays undecided. **Done with this folder** only
 notes the choices and takes you back to the folders, where the row now says
 what you chose.
 
+Each file comes with what is known about it, newest first:
+
+```
+IMG_2041.jpg · 3.4 MB · modified 28 Nov 2026, 09:15 · on one side only since 2–3 Dec 2026
+Contract.pdf · 1.2 MB · modified 12 Nov 2026, 14:03 · deleted on the server 3 Dec 2026, 19:12
+```
+
+- **Size and modified** come from the side that has the file. Copies and
+  uploads usually keep the original time, so an old date does not prove the
+  file has been there long.
+- **Deleted on the server** is read from the Nextcloud trash bin, so it is
+  there for files deleted through Nextcloud - its web interface, its apps, or
+  this app - and not for changes made to the storage behind it directly.
+- **On one side only since** is the span between the last time the pair was
+  in step and the run that found the difference. It fits a file that was added
+  as well as one that was deleted, and is there for both sides and both ways
+  of connecting.
+
+The details need Media Sync app 2.6.0. Files that were already waiting before
+the update get their size and date on the first run, but not when they became
+one-sided.
+
 **Decide on everything at once** is the short path, since a whole run usually
 goes one way. It replaces earlier choices, and single folders can still be
 opened and changed afterwards.

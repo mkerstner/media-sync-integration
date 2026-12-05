@@ -13,6 +13,7 @@ from .const import (
     DECISIONS_PATH,
     LOGGER,
     MAX_EXAMPLES,
+    PENDING_INFO_PATH,
     PENDING_PATH,
     REQUEST_PATH,
     ROOT_GROUP,
@@ -25,6 +26,56 @@ STATUS_OK: Final = "ok"
 STATUS_FAILED: Final = "failed"
 
 STATUSES: Final = [STATUS_IDLE, STATUS_RUNNING, STATUS_OK, STATUS_FAILED]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ItemDetails:
+    """What the app knows about one item in the review.
+
+    since_from and since_to bound when the item became one-sided: the pair was
+    last known to be in step at since_from, and the item was first found at
+    since_to. deleted is when it went to the Nextcloud trash bin.
+    """
+
+    size: int | None = None
+    is_dir: bool = False
+    modified: datetime | None = None
+    since_from: datetime | None = None
+    since_to: datetime | None = None
+    deleted: datetime | None = None
+
+
+def _from_epoch(value: str) -> datetime | None:
+    """A time the app wrote as seconds since 1970, or None."""
+    if not value.isdigit():
+        return None
+    try:
+        return dt_util.utc_from_timestamp(int(value))
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def parse_pending_details(raw: str) -> dict[tuple[str, str], ItemDetails]:
+    """Read the details file the app keeps next to the review list.
+
+    One line per item: label, path, size, modified, since_from, since_to,
+    deleted. Anything unreadable is simply not known.
+    """
+    details: dict[tuple[str, str], ItemDetails] = {}
+    for line in raw.splitlines():
+        fields = (line.split("\t") + [""] * 7)[:7]
+        label, path, size, modified, since_from, since_to, deleted = fields
+        if not label or not path:
+            continue
+        details[(label, path)] = ItemDetails(
+            size=int(size) if size.isdigit() else None,
+            is_dir=size == "dir",
+            modified=_from_epoch(modified),
+            since_from=_from_epoch(since_from),
+            since_to=_from_epoch(since_to),
+            deleted=_from_epoch(deleted),
+        )
+    return details
 
 
 class MediaSyncError(Exception):
@@ -265,6 +316,7 @@ class MediaSyncClient:
         self._request_file = Path(hass.config.path(REQUEST_PATH))
         self._decisions_file = Path(hass.config.path(DECISIONS_PATH))
         self._pending_file = Path(hass.config.path(PENDING_PATH))
+        self._pending_info_file = Path(hass.config.path(PENDING_INFO_PATH))
 
     async def async_get_pending_items(self) -> list[tuple[str, str]] | None:
         """Return every candidate the last run left, as (label, path).
@@ -287,6 +339,23 @@ class MediaSyncClient:
             if label and path:
                 items.append((label, path))
         return items
+
+    async def async_get_pending_details(self) -> dict[tuple[str, str], ItemDetails]:
+        """Return what the app knows about each candidate, keyed (label, path).
+
+        Empty when there is nothing to read - an app before 2.6.0 does not
+        write it - and the review then shows the names alone.
+        """
+        return await self._hass.async_add_executor_job(self._read_pending_details)
+
+    def _read_pending_details(self) -> dict[tuple[str, str], ItemDetails]:
+        """Read the details file the app keeps next to the candidate list."""
+        try:
+            raw = self._pending_info_file.read_text(encoding="utf-8")
+        except OSError as err:
+            LOGGER.debug("Could not read %s: %s", self._pending_info_file, err)
+            return {}
+        return parse_pending_details(raw)
 
     async def async_get_state(self) -> SyncState:
         """Return the result the app recorded for its last run."""
