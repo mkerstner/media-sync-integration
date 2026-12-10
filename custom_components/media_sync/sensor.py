@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import override
+from typing import Any, override
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
 )
 from homeassistant.const import EntityCategory, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
@@ -84,16 +84,42 @@ SENSORS: tuple[MediaSyncSensorEntityDescription, ...] = (
 )
 
 
+# A state is cut off past this many characters. An ed25519 key is about 90;
+# a longer key still shows whole in the entity's attributes.
+MAX_STATE_LENGTH = 255
+
+PUBLIC_KEY_SENSOR = SensorEntityDescription(
+    key="ssh_public_key",
+    translation_key="ssh_public_key",
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: MediaSyncConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the Media Sync sensors."""
+    coordinator = entry.runtime_data
     async_add_entities(
-        MediaSyncSensor(entry.runtime_data, description)
-        for description in SENSORS
+        MediaSyncSensor(coordinator, description) for description in SENSORS
     )
+
+    # The SSH key only means something over SSH, so its entity is added once
+    # the app reports one - at start-up, or on the first run after switching.
+    added = False
+
+    @callback
+    def _add_public_key_sensor() -> None:
+        nonlocal added
+        if added or coordinator.data is None or not coordinator.data.ssh_public_key:
+            return
+        added = True
+        async_add_entities([MediaSyncPublicKeySensor(coordinator, PUBLIC_KEY_SENSOR)])
+
+    _add_public_key_sensor()
+    entry.async_on_unload(coordinator.async_add_listener(_add_public_key_sensor))
 
 
 class MediaSyncSensor(MediaSyncEntity, SensorEntity):
@@ -109,3 +135,32 @@ class MediaSyncSensor(MediaSyncEntity, SensorEntity):
             return coordinator_fn(self.coordinator)
         assert self.entity_description.value_fn is not None
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class MediaSyncPublicKeySensor(MediaSyncEntity, SensorEntity):
+    """The public half of the app's SSH key, to give to the server.
+
+    Unavailable while the app reports none, as over WebDAV.
+    """
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return whether the app currently reports a key."""
+        return super().available and bool(self.coordinator.data.ssh_public_key)
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        """Return the key, cut short only if it is too long for a state."""
+        key = self.coordinator.data.ssh_public_key
+        if key is None or len(key) <= MAX_STATE_LENGTH:
+            return key
+        return f"{key[: MAX_STATE_LENGTH - 1]}…"
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the whole key, so a long one can still be copied."""
+        key = self.coordinator.data.ssh_public_key
+        return {"public_key": key} if key else None

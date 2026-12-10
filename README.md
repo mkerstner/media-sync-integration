@@ -60,6 +60,12 @@ Assistant moves it over to the Marketplace by itself.
 | `sensor.media_sync_last_run` | When anything last ran |
 | `sensor.media_sync_last_run_duration` | How long the last run took |
 | `sensor.media_sync_next_scheduled_check` | When the next scheduled check is due |
+| `sensor.media_sync_ssh_public_key` | The app's SSH public key, to give to the server - over SSH only (diagnostic) |
+
+The SSH public key entity appears after the first run over SSH (with Media
+Sync app 2.7.0 or newer). Open it to copy the key; a key too long for an
+entity's value is shown whole in its attributes. Over WebDAV there is no key,
+and an entity left from an earlier SSH setup shows as unavailable.
 
 Actions for automations: `media_sync.sync` (with a direction and a dry-run
 option), `media_sync.scan_deletions`, `media_sync.get_pending_deletions`,

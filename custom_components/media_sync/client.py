@@ -233,6 +233,8 @@ class SyncState:
     changes: list[ChangeGroup] = field(default_factory=list)
     # Pair name -> where it lives. Empty with an app before 2.6.1.
     pairs: dict[str, PairLocation] = field(default_factory=dict)
+    # The public half of the app's SSH key, over SSH from app 2.7.0.
+    ssh_public_key: str | None = None
     error: str | None = None
 
     @property
@@ -284,6 +286,7 @@ class SyncState:
                 for item in (data.get("pairs") or [])
                 if isinstance(item, dict) and item.get("name")
             },
+            ssh_public_key=str(data.get("ssh_public_key") or "").strip() or None,
             error=data.get("error") or None,
         )
 

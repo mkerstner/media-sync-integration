@@ -29,6 +29,9 @@
       },
       "status": {
         "default": "mdi:sync-circle"
+      },
+      "ssh_public_key": {
+        "default": "mdi:key-outline"
       }
     }
   },

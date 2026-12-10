@@ -57,6 +57,14 @@
       },
       "next_check": {
         "name": "Next scheduled check"
+      },
+      "ssh_public_key": {
+        "name": "SSH public key",
+        "state_attributes": {
+          "public_key": {
+            "name": "Public key"
+          }
+        }
       }
     }
   },
@@ -257,7 +265,7 @@
     "step": {
       "init": {
         "title": "Scheduled checks",
-        "description": "A convenience, for when all you want is \"every so often\". Set an interval and a check runs on its own, doing exactly what pressing Sync does.\n\nIt is worth having because the remote server cannot announce its own changes — looking on a timer is the only way to notice them.\n\nA check uses the app's settings for everything except direction: the same folders, the same excludes, the same deletion protection, the same test-run switch. It only decides how often, and which way.\n\nEach check compares the whole tree over SSH, so on a large library it costs real time. Watch the \"Last run duration\" sensor for a few checks before choosing a short interval.\n\nFor anything more than a plain interval — only overnight, only when nobody is streaming, or triggered by something else entirely — an automation calling the Media Sync actions gives you the full range. Leave this at 0 and write one of those.",
+        "description": "A convenience, for when all you want is \"every so often\". Set an interval and a check runs on its own, doing exactly what pressing Sync does.\n\nIt is worth having because the remote server cannot announce its own changes — looking on a timer is the only way to notice them.\n\nA check uses the app's settings for everything except direction: the same folders, the same excludes, the same deletion protection, the same test-run switch. It only decides how often, and which way.\n\nOver SSH each check compares the whole tree, which on a large library takes real time. Over WebDAV a check with nothing to do is done after one request to the server, and one that finds changes compares only what changed. Watch the \"Last run duration\" sensor for a few checks before choosing a short interval.\n\nFor anything more than a plain interval — only overnight, only when nobody is streaming, or triggered by something else entirely — an automation calling the Media Sync actions gives you the full range. Leave this at 0 and write one of those.",
         "data": {
           "check_interval": "Run a check every (minutes)",
           "check_direction": "Which way a check should sync",
