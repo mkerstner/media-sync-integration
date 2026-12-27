@@ -39,6 +39,8 @@ from .const import (
     MAX_LISTED_DELETIONS,
     MAX_REVIEW_FOLDERS,
     MAX_REVIEW_ITEMS,
+    REASON_GONE,
+    REASON_NEW,
     REVIEW_UNDECIDED,
     ROOT_GROUP,
     SIDE_LOCAL,
@@ -148,11 +150,27 @@ def _when(moment: datetime) -> str:
     return f"{_day(moment)}, {dt_util.as_local(moment):%H:%M}"
 
 
-def _window(since_from: datetime | None, since_to: datetime | None) -> str:
+def _state(reason: str, side: str) -> str:
+    """What is known about why an item is on one side only."""
+    here, there = "Home Assistant", "the server"
+    if side == SIDE_REMOTE:
+        here, there = there, here
+    if reason == REASON_GONE:
+        return f"gone from {there}"
+    if reason == REASON_NEW:
+        return f"new on {here}"
+    return ""
+
+
+def _window(
+    since_from: datetime | None, since_to: datetime | None, state: str = ""
+) -> str:
     """When an item became one-sided, as closely as it is known."""
     if since_to is None:
-        return ""
+        return state
     if since_from is None:
+        if state:
+            return f"{state}, noticed on {_when(since_to)}"
         return f"found on one side only on {_when(since_to)}"
     start, end = dt_util.as_local(since_from), dt_util.as_local(since_to)
     if start.date() == end.date():
@@ -163,7 +181,7 @@ def _window(since_from: datetime | None, since_to: datetime | None) -> str:
         span = f"{_day(start, year=False)} – {_day(end)}"
     else:
         span = f"{_day(start)} – {_day(end)}"
-    return f"on one side only since {span}"
+    return f"{state or 'on one side only'} since {span}"
 
 
 def _trim(path: str) -> str:
@@ -172,7 +190,7 @@ def _trim(path: str) -> str:
     return path if not trimmed or trimmed.endswith(":") else trimmed
 
 
-def _describe(details: ItemDetails | None) -> str:
+def _describe(details: ItemDetails | None, side: str = SIDE_LOCAL) -> str:
     """What is known about an item, to follow its name."""
     if details is None:
         return ""
@@ -185,7 +203,9 @@ def _describe(details: ItemDetails | None) -> str:
         parts.append(f"modified {_when(details.modified)}")
     if details.deleted is not None:
         parts.append(f"deleted on the server {_when(details.deleted)}")
-    elif window := _window(details.since_from, details.since_to):
+    elif window := _window(
+        details.since_from, details.since_to, _state(details.reason, side)
+    ):
         parts.append(window)
     return "".join(f" · {part}" for part in parts)
 
@@ -313,7 +333,9 @@ class PendingDeletionsRepairFlow(RepairsFlow):
 
     def _detail(self, row: _Row, path: str) -> str:
         """What is known about one item of a row, to follow its name."""
-        return _describe(self._details.get((row.group.label, path)))
+        return _describe(
+            self._details.get((row.group.label, path)), row.group.side
+        )
 
     def _age(self, row: _Row, path: str) -> float:
         """A sort key that puts the most recently modified item first."""
@@ -437,7 +459,47 @@ class PendingDeletionsRepairFlow(RepairsFlow):
                 "folders": str(len(self._rows)),
                 "files": self._all_files(),
                 "more": more,
+                "explain": self._explain(),
             },
+        )
+
+    def _explain(self) -> str:
+        """Say why the items wait, as far as the app could tell.
+
+        The app cannot always: an item found before it kept count of what was
+        on both sides, or by an older app, may be either.
+        """
+        reasons = {
+            details.reason
+            if (details := self._details.get((row.group.label, path)))
+            else ""
+            for row in self._rows
+            for path in row.items or [""]
+        }
+        if reasons == {REASON_GONE}:
+            return (
+                "They were on both sides before and are now gone from one of them, "
+                "so they were deleted there. **Delete** carries that over and "
+                "removes them from the side that still has them. **Copy** brings "
+                "them back."
+            )
+        if reasons == {REASON_NEW}:
+            return (
+                "They were never on both sides, so they are new. **Copy** gives "
+                "them to the other side. **Delete** removes them from the side "
+                "that has them."
+            )
+        known = (
+            "Where a file says it is gone, it was on both sides before and was "
+            "deleted on one; where it says it is new, it was not. For the others "
+            "there is no way to tell"
+            if reasons - {""}
+            else "Something can be missing because it was deleted there, or because "
+            "it was just added here - there is no way to tell the two apart"
+        )
+        return (
+            f"{known}, so you decide. **Copy** gives the other side the files. "
+            "**Delete** removes them from the side that still has them."
         )
 
     def _all_files(self) -> str:

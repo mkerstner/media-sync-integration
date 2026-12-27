@@ -110,11 +110,11 @@
         "step": {
           "overview": {
             "title": "What should happen?",
-            "description": "The last sync found {count} item(s) in {folders} folder(s) that are on one side but not the other, and left them alone.\n\nSomething can be missing because it was deleted there, or because it was just added here - there is no way to tell the two apart, so you decide. **Copy** gives the other side the files. **Delete** removes them from the side that still has them.\n\nOpen a folder to choose file by file, or decide on everything at once. Nothing is carried out until you choose **Review and apply** and then **Apply now**. Choices made until then are kept, even if you close the review, and anything left undecided stays in the review for later.{more}\n\n{files}"
+            "description": "The last sync found {count} item(s) in {folders} folder(s) that are on one side but not the other, and left them alone.\n\n{explain}\n\nOpen a folder to choose file by file, or decide on everything at once. Nothing is carried out until you choose **Review and apply** and then **Apply now**. Choices made until then are kept, even if you close the review, and anything left undecided stays in the review for later.{more}\n\n{files}"
           },
           "folder": {
             "title": "{folder}",
-            "description": "{location}\n\nNewest first. Next to each file: its size and when it was last modified, on the side that has it, and - where known - when it was deleted on the server or since when it has been on one side only.\n\nChoose what happens to every file at once, or tick each file under what should happen to it. A file in neither list stays undecided. Your choices are kept when you go back to the folders, even if you close the review, and nothing happens until you review and apply.",
+            "description": "{location}\n\nNewest first. Next to each file: its size and when it was last modified, on the side that has it, and - where known - when it was deleted, or since when it has been new, gone, or on one side only.\n\nChoose what happens to every file at once, or tick each file under what should happen to it. A file in neither list stays undecided. Your choices are kept when you go back to the folders, even if you close the review, and nothing happens until you review and apply.",
             "data": {
               "folder_all": "Every file in this folder",
               "keep": "{copy_to}",
@@ -122,8 +122,8 @@
             },
             "data_description": {
               "folder_all": "Applies to every file in this folder and overrides the ticks below. Leave it on \"As ticked below\" to decide file by file.",
-              "keep": "The files were added, and the other side should get them.",
-              "delete": "The files were deleted on purpose, and this copy should go too."
+              "keep": "For files that are new, or to bring back ones that were deleted.",
+              "delete": "For files that were deleted on purpose: this copy goes too."
             },
             "submit": "Done with this folder"
           },

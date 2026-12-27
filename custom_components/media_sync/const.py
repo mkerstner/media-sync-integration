@@ -99,6 +99,13 @@ PENDING_PATH: Final = "media_sync/pending.tsv"
 # the server. Written from app 2.6.0; the review shows less without it.
 PENDING_INFO_PATH: Final = "media_sync/pending-info.tsv"
 
+# Why an item waits, as the app (from 2.9.0) writes it there. It keeps the
+# names of the files it has seen on both sides: one of those that is now on
+# one side only was deleted on the other, any other was added. Neither is
+# written when the app cannot tell.
+REASON_GONE: Final = "gone"
+REASON_NEW: Final = "new"
+
 # Most folders the review offers to open one by one; anything beyond is still
 # covered by deciding on everything at once.
 MAX_REVIEW_FOLDERS: Final = 60

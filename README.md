@@ -307,7 +307,7 @@ Documents to the server: 12 new, 3 updated
 Photos to Home Assistant: 0 new, 1 updated
 
 3 item(s) exist on one side only:
-  Documents pull - Private/TUG/vorlesungen: 3, server only
+  Documents push - Private/Tax 2026: 3, server only
 Confirm or dismiss them from the repair notification.
 
 Took 47 seconds.
@@ -525,8 +525,10 @@ when the current run started, which is what an automation needs to see.
 
 ## Deletions
 
-When a file is on one side but not the other, there is no way to tell whether
-it was deleted there or added here. So with deletion protection on — the
+From version 2.9.0 the app remembers which files it has seen on both sides, so
+it can tell a new file from a deleted one. New files go to the other side by
+themselves when the app's **New files** setting is on `copy`. What was deleted
+on one side, or cannot be told, waits: with deletion protection on — the
 default — nothing is removed automatically. Home Assistant raises a repair
 notification listing the items and asks you to decide.
 
@@ -567,10 +569,10 @@ A folder's form starts with where the folder is, on both sides, and which side
 is missing the files:
 
 ```
-Media › Istanbul Anna · 3 files on Home Assistant only
+Media › Summer 2026 · 3 files on Home Assistant only
 
-On Home Assistant: /media/Media/Istanbul Anna
-On the server: /NAS/Media/Istanbul Anna · not there · open in Nextcloud · trash bin
+On Home Assistant: /media/Media/Summer 2026
+On the server: /NAS/Media/Summer 2026 · not there · open in Nextcloud · trash bin
 ```
 
 With Nextcloud, **open in Nextcloud** shows that folder in its web interface,
@@ -582,7 +584,7 @@ names the pair with each file.
 Each file comes with what is known about it, newest first:
 
 ```
-IMG_2041.jpg · 3.4 MB · modified 28 Nov 2026, 09:15 · on one side only since 2–3 Dec 2026
+IMG_2041.jpg · 3.4 MB · modified 28 Nov 2026, 09:15 · gone from Home Assistant since 2–3 Dec 2026
 Contract.pdf · 1.2 MB · modified 12 Nov 2026, 14:03 · deleted on the server 3 Dec 2026, 19:12
 ```
 
@@ -592,10 +594,12 @@ Contract.pdf · 1.2 MB · modified 12 Nov 2026, 14:03 · deleted on the server 3
 - **Deleted on the server** is read from the Nextcloud trash bin, so it is
   there for files deleted through Nextcloud - its web interface, its apps, or
   this app - and not for changes made to the storage behind it directly.
-- **On one side only since** is the span between the last time the pair was
-  in step and the run that found the difference. It fits a file that was added
-  as well as one that was deleted, and is there for both sides and both ways
-  of connecting.
+- **Gone from … since** means the file was on both sides before, **new on …
+  since** that it was not. The span lies between the last time the pair was in
+  step and the run that found the difference. It is there for both sides and
+  both ways of connecting, with app 2.9.0.
+- **On one side only since** is the same for a file where the app cannot tell
+  which it is - one from before it kept count, for example.
 
 The details need Media Sync app 2.6.0. Files that were already waiting before
 the update get their size and date on the first run, but not when they became

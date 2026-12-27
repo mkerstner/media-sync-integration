@@ -15,6 +15,8 @@ from .const import (
     MAX_EXAMPLES,
     PENDING_INFO_PATH,
     PENDING_PATH,
+    REASON_GONE,
+    REASON_NEW,
     REQUEST_PATH,
     ROOT_GROUP,
     STATE_PATH,
@@ -58,7 +60,9 @@ class ItemDetails:
 
     since_from and since_to bound when the item became one-sided: the pair was
     last known to be in step at since_from, and the item was first found at
-    since_to. deleted is when it went to the Nextcloud trash bin.
+    since_to. deleted is when it went to the Nextcloud trash bin. reason is
+    REASON_GONE for a file that was on both sides before, REASON_NEW for one
+    that was not, and empty when the app cannot tell.
     """
 
     size: int | None = None
@@ -67,6 +71,7 @@ class ItemDetails:
     since_from: datetime | None = None
     since_to: datetime | None = None
     deleted: datetime | None = None
+    reason: str = ""
 
 
 def _from_epoch(value: str) -> datetime | None:
@@ -83,12 +88,13 @@ def parse_pending_details(raw: str) -> dict[tuple[str, str], ItemDetails]:
     """Read the details file the app keeps next to the review list.
 
     One line per item: label, path, size, modified, since_from, since_to,
-    deleted. Anything unreadable is simply not known.
+    deleted, reason. Anything unreadable is simply not known, and an app
+    before 2.9.0 writes no reason.
     """
     details: dict[tuple[str, str], ItemDetails] = {}
     for line in raw.splitlines():
-        fields = (line.split("\t") + [""] * 7)[:7]
-        label, path, size, modified, since_from, since_to, deleted = fields
+        fields = (line.split("\t") + [""] * 8)[:8]
+        label, path, size, modified, since_from, since_to, deleted, reason = fields
         if not label or not path:
             continue
         details[(label, path)] = ItemDetails(
@@ -98,6 +104,7 @@ def parse_pending_details(raw: str) -> dict[tuple[str, str], ItemDetails]:
             since_from=_from_epoch(since_from),
             since_to=_from_epoch(since_to),
             deleted=_from_epoch(deleted),
+            reason=reason if reason in (REASON_GONE, REASON_NEW) else "",
         )
     return details
 
