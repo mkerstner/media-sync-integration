@@ -88,6 +88,11 @@ SENSORS: tuple[MediaSyncSensorEntityDescription, ...] = (
 # a longer key still shows whole in the entity's attributes.
 MAX_STATE_LENGTH = 255
 
+RECENT_FILES_SENSOR = SensorEntityDescription(
+    key="recent_files",
+    translation_key="recent_files",
+)
+
 PUBLIC_KEY_SENSOR = SensorEntityDescription(
     key="ssh_public_key",
     translation_key="ssh_public_key",
@@ -103,7 +108,10 @@ async def async_setup_entry(
     """Set up the Media Sync sensors."""
     coordinator = entry.runtime_data
     async_add_entities(
-        MediaSyncSensor(coordinator, description) for description in SENSORS
+        [
+            *(MediaSyncSensor(coordinator, description) for description in SENSORS),
+            MediaSyncRecentFilesSensor(coordinator, RECENT_FILES_SENSOR),
+        ]
     )
 
     # The SSH key only means something over SSH, so its entity is added once
@@ -135,6 +143,44 @@ class MediaSyncSensor(MediaSyncEntity, SensorEntity):
             return coordinator_fn(self.coordinator)
         assert self.entity_description.value_fn is not None
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class MediaSyncRecentFilesSensor(MediaSyncEntity, SensorEntity):
+    """The files that were copied or deleted last, or could not be transferred.
+
+    The value is the latest one, the list is in the attributes.
+    """
+
+    # The list is for looking at. Recording it would store fifty paths again
+    # with every file, and the app keeps the history itself.
+    _unrecorded_attributes = frozenset({"files"})
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        """Return the path of the latest file, its end if it is too long."""
+        if not (files := self.coordinator.recent_files):
+            return None
+        path = files[0].path
+        if len(path) <= MAX_STATE_LENGTH:
+            return path
+        return f"…{path[1 - MAX_STATE_LENGTH :]}"
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the latest files, the latest first."""
+        return {
+            "files": [
+                {
+                    "time": file.time.isoformat(),
+                    "action": file.action,
+                    "path": file.path,
+                }
+                | ({"reason": file.reason} if file.reason else {})
+                for file in self.coordinator.recent_files
+            ]
+        }
 
 
 class MediaSyncPublicKeySensor(MediaSyncEntity, SensorEntity):

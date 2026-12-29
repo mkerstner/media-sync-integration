@@ -102,6 +102,11 @@ PENDING_PATH: Final = "media_sync/pending.tsv"
 # the server. Written from app 2.6.0; the review shows less without it.
 PENDING_INFO_PATH: Final = "media_sync/pending-info.tsv"
 
+# Every file the runs have processed, the oldest first, from app 2.10.0. Only
+# the latest are shown.
+HISTORY_PATH: Final = "media_sync/history.tsv"
+MAX_RECENT_FILES: Final = 50
+
 # Why an item waits, as the app (from 2.9.0) writes it there. It keeps the
 # names of the files it has seen on both sides: one of those that is now on
 # one side only was deleted on the other, any other was added. Neither is

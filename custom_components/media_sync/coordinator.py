@@ -18,6 +18,7 @@ from .client import (
     STATUS_RUNNING,
     MediaSyncClient,
     MediaSyncError,
+    ProcessedFile,
     SyncState,
 )
 from .const import (
@@ -266,6 +267,8 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         # folders decided as a whole. Held for as long as Home Assistant runs.
         self.review_choices: dict[tuple[str, str], str] = {}
         self.review_whole: dict[tuple[str, str], str] = {}
+        # The files processed last, the latest first.
+        self.recent_files: list[ProcessedFile] = []
 
     @override
     async def _async_update_data(self) -> SyncState:
@@ -288,6 +291,7 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
+        self.recent_files = await self.client.async_get_recent_files()
         self.app_version = addon_info.version
         running = addon_info.state is AddonState.RUNNING
         state = _settled(state, running=running)

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 import json
+from os import SEEK_END
 from pathlib import Path
 from typing import Any, Final, Self
 
@@ -11,8 +12,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     DECISIONS_PATH,
+    HISTORY_PATH,
     LOGGER,
     MAX_EXAMPLES,
+    MAX_RECENT_FILES,
     PENDING_INFO_PATH,
     PENDING_PATH,
     REASON_GONE,
@@ -28,6 +31,10 @@ STATUS_OK: Final = "ok"
 STATUS_FAILED: Final = "failed"
 
 STATUSES: Final = [STATUS_IDLE, STATUS_RUNNING, STATUS_OK, STATUS_FAILED]
+
+# How much of the end of the history is read. The latest files fit in many
+# times over, and the whole of it can run to megabytes.
+HISTORY_TAIL_BYTES: Final = 131072
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -228,6 +235,42 @@ class ChangeGroup:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ProcessedFile:
+    """One file a run copied or deleted, or could not transfer."""
+
+    time: datetime
+    # One of uploaded, downloaded, deleted and failed.
+    action: str
+    path: str
+    reason: str | None = None
+
+
+def parse_history(raw: str, limit: int) -> list[ProcessedFile]:
+    """Read the last lines of the app's history, the latest file first."""
+    files: list[ProcessedFile] = []
+    for line in reversed(raw.split("\n")):
+        if len(files) >= limit:
+            break
+        when, action, pair, path, reason = (line.split("\t", 4) + [""] * 4)[:5]
+        if not (when.isascii() and when.isdigit() and action and path):
+            continue
+        try:
+            time = dt_util.utc_from_timestamp(int(when))
+        except (OverflowError, OSError, ValueError):
+            continue
+        files.append(
+            ProcessedFile(
+                time=time,
+                action=action,
+                # rsync names what failed by its whole path.
+                path=path if path.startswith("/") else f"{pair}/{path}",
+                reason=reason.strip() or None,
+            )
+        )
+    return files
+
+
+@dataclass(frozen=True, kw_only=True)
 class SyncState:
     """Result of the most recent run of the sync script."""
 
@@ -363,6 +406,7 @@ class MediaSyncClient:
         self._decisions_file = Path(hass.config.path(DECISIONS_PATH))
         self._pending_file = Path(hass.config.path(PENDING_PATH))
         self._pending_info_file = Path(hass.config.path(PENDING_INFO_PATH))
+        self._history_file = Path(hass.config.path(HISTORY_PATH))
 
     async def async_get_pending_items(self) -> list[tuple[str, str]] | None:
         """Return every candidate the last run left, as (label, path).
@@ -402,6 +446,30 @@ class MediaSyncClient:
             LOGGER.debug("Could not read %s: %s", self._pending_info_file, err)
             return {}
         return parse_pending_details(raw)
+
+    async def async_get_recent_files(self) -> list[ProcessedFile]:
+        """Return the files processed last, the latest first.
+
+        Empty when there is nothing to read - an app before 2.10.0 does not
+        write it.
+        """
+        return await self._hass.async_add_executor_job(self._read_recent_files)
+
+    def _read_recent_files(self) -> list[ProcessedFile]:
+        """Read the end of the app's history, which can be some megabytes long."""
+        try:
+            with self._history_file.open("rb") as file:
+                size = file.seek(0, SEEK_END)
+                start = max(0, size - HISTORY_TAIL_BYTES)
+                file.seek(start)
+                raw = file.read()
+        except OSError as err:
+            LOGGER.debug("Could not read %s: %s", self._history_file, err)
+            return []
+        if start:
+            # It starts somewhere within a line.
+            raw = raw.partition(b"\n")[2]
+        return parse_history(raw.decode("utf-8", "replace"), MAX_RECENT_FILES)
 
     async def async_get_state(self) -> SyncState:
         """Return the result the app recorded for its last run."""

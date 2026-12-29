@@ -58,6 +58,14 @@
       "next_check": {
         "name": "Next scheduled check"
       },
+      "recent_files": {
+        "name": "Recent files",
+        "state_attributes": {
+          "files": {
+            "name": "Files"
+          }
+        }
+      },
       "ssh_public_key": {
         "name": "SSH public key",
         "state_attributes": {

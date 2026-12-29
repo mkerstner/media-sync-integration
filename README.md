@@ -60,6 +60,7 @@ Assistant moves it over to the Marketplace by itself.
 | `sensor.media_sync_last_run` | When anything last ran |
 | `sensor.media_sync_last_run_duration` | How long the last run took |
 | `sensor.media_sync_next_scheduled_check` | When the next scheduled check is due |
+| `sensor.media_sync_recent_files` | The file processed last, with the latest 50 in its attributes |
 | `sensor.media_sync_ssh_public_key` | The app's SSH public key, to give to the server - over SSH only (diagnostic) |
 
 The SSH public key entity appears after the first run over SSH (with Media
@@ -71,6 +72,33 @@ Actions for automations: `media_sync.sync` (with a direction and a dry-run
 option), `media_sync.scan_deletions`, `media_sync.get_pending_deletions`,
 `media_sync.get_changes`, and
 `media_sync.confirm_deletions` for administrators.
+
+### The files processed last
+
+**Recent files** names the file that was copied or deleted last. Open it to see
+the latest 50 in its attributes, with the time, whether each was `uploaded`,
+`downloaded`, `deleted` or `failed`, and the path. It fills from the first file
+that moves with Media Sync app 2.10.0 or newer, and says *Unknown* until then.
+
+For a list on a dashboard, add a card, choose **Manual**, and paste this:
+
+```yaml
+type: markdown
+title: Recent files
+content: |
+  | When | What | File |
+  | :--- | :--- | :--- |
+  {% for f in state_attr('sensor.media_sync_recent_files', 'files') or [] -%}
+  | {{ as_timestamp(f.time) | timestamp_custom('%d %b %H:%M') }} | {{ f.action | capitalize }} | `{{ f.path | replace('|', '\\|') }}`{% if f.get('reason') %} - {{ f.reason | replace('|', '\\|') }}{% endif %} |
+  {% endfor %}
+```
+
+For only the last ten, loop over
+`(state_attr('sensor.media_sync_recent_files', 'files') or [])[:10]` instead.
+
+The list is not recorded in Home Assistant's database. The app keeps all files
+of the last days in `/config/media_sync/history.tsv`, and names those of each run
+at the end of its log.
 
 ## Automations
 
