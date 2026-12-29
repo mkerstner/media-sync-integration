@@ -154,6 +154,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     "failed": change.failed,
                     "total": change.total,
                     "examples": list(change.examples),
+                    "failed_examples": list(change.failed_examples),
                 }
                 for change in state.changes
             ],

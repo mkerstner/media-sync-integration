@@ -276,7 +276,7 @@
           "check_interval": "0 turns scheduled checks off, which is the default.",
           "check_direction": "Looking for remote changes only needs a pull. Leave it on the app setting to use whatever direction the app itself is configured for.",
           "notify_target": "A notify entity - an email address, the mobile app, a chat service. Leave it empty to send nothing, which is the default. The summary is plain text; keep an automation if you want HTML or attachments.",
-          "notify_when": "Only when something happened covers a run that moved files, a run that failed, and a change to the review list - so an unanswered review is reported once rather than after every check."
+          "notify_when": "Only when something happened covers a run that moved files, a run that failed, and a change to the review list - so an unanswered review is reported once rather than after every check. A run that keeps failing the same way is reported once, then at most once a day - also with Only when a run fails."
         }
       }
     }

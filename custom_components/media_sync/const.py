@@ -79,6 +79,9 @@ CONF_NOTIFY_WHEN: Final = "notify_when"
 NOTIFY_WHEN_CHANGES: Final = "changes"
 NOTIFY_WHEN_ALWAYS: Final = "always"
 NOTIFY_WHEN_FAILURES: Final = "failures"
+
+# How long a run that keeps failing the same way goes without another mention.
+REPEAT_FAILURE_AFTER: Final = timedelta(days=1)
 NOTIFY_WHEN: Final = [
     NOTIFY_WHEN_CHANGES,
     NOTIFY_WHEN_ALWAYS,

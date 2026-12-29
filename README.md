@@ -298,6 +298,10 @@ files, a run that failed, and a change to the review list - and nothing else,
 so a check every ten minutes that finds nothing to do says nothing, and an
 unanswered review of 4530 items is reported once rather than 144 times a day.
 
+**A run that keeps failing the same way** is reported once, and again after a
+day at most, until something else fails or a run works. That goes for *Only when
+a run fails* too. *After every run* sends one every time.
+
 What arrives:
 
 ```
@@ -313,6 +317,17 @@ Confirm or dismiss them from the repair notification.
 Took 47 seconds.
 ```
 
+When something did not go, the summary says what and why (names need app 2.9.3):
+
+```
+Media Sync FAILED - 0 moved, 1 failed, 3 to review
+
+Nothing moved.
+
+1 item(s) could not be transferred:
+  Documents push - Work/report.pdf: Failed to copy: 507 Insufficient Storage
+```
+
 **It is plain text.** `notify.send_message` carries a title and a message and
 nothing else, so there is no HTML and no attachment. Producing those would
 mean the integration knowing about one particular mail integration, which it
@@ -325,6 +340,7 @@ one line per finished run, so a missing mail has an answer:
 2026-10-18 10:21:04  summary sent to notify.send_email_example (files moved)
 2026-10-18 10:31:03  summary not sent - nothing moved, nothing failed, and the review list did not change
 2026-10-18 10:41:05  summary could not be sent to notify.send_email_example: <the notifier's own error>
+2026-10-18 10:51:04  summary not sent - the same failure was already reported, and is mentioned again after a day at most
 ```
 
 #### 2. Trigger an automation on the run finishing
@@ -366,10 +382,11 @@ The payload:
 | `mode` | `sync`, or `dry_run` when it only rehearsed |
 | `direction` | `both`, `pull` or `push` |
 | `started`, `finished`, `duration` | timestamps, and seconds |
-| `worth_reporting` | whether anything happened worth saying |
+| `worth_reporting` | whether anything happened worth saying; the same failure again within a day is not |
+| `repeated_failure` | whether the run failed the same way as one already reported within a day |
 | `reasons` | any of `moved`, `review_changed`, `failed` |
 | `totals` | `new`, `updated`, `deleted`, `failed`, `total` |
-| `pairs` | the same per folder pair and direction, with `examples` |
+| `pairs` | the same per folder pair and direction, with `examples`, and `failed_examples` as `path: reason` |
 | `pending` | `count` and `groups`, as *Get pending deletions* returns them |
 | `summary` | the whole thing as readable text, ready to send |
 
@@ -456,6 +473,7 @@ pairs:
     total: 15
     examples:
       - Alex/Documents/Work/notes.md
+    failed_examples: []     # "path: reason", with app 2.9.3
 ```
 
 Counts are exact. `examples` is a handful per pair, for the same reason the

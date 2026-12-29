@@ -181,6 +181,8 @@ class ChangeGroup:
     new_folders: int = 0
     failed: int = 0
     examples: list[str] = field(default_factory=list)
+    # A handful of what did not go, each as "path: reason". From app 2.9.3.
+    failed_examples: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self | None:
@@ -207,6 +209,9 @@ class ChangeGroup:
             new_folders=_count("new_folders"),
             failed=_count("failed"),
             examples=[str(item) for item in data.get("examples", []) if item],
+            failed_examples=[
+                str(item) for item in (data.get("failed_examples") or []) if item
+            ],
         )
 
     @property

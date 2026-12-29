@@ -30,11 +30,17 @@ from .const import (
     LOGGER,
     NOTIFY_WHEN_CHANGES,
     NOTIFY_WHEN_FAILURES,
+    REPEAT_FAILURE_AFTER,
     UPDATE_INTERVAL_IDLE,
     UPDATE_INTERVAL_RUNNING,
 )
 from .log import async_log, async_log_run_requested
 from .repairs import async_manage_pending_deletions_issue
+
+# How much of what failed a summary names. The log has all of it.
+MAX_FAILED_NAMED = 10
+MAX_FAILED_LENGTH = 300
+
 
 def _pending_signature(state: SyncState) -> tuple[int, tuple[str, ...]]:
     """What the review list looks like, for spotting that it has moved.
@@ -46,6 +52,62 @@ def _pending_signature(state: SyncState) -> tuple[int, tuple[str, ...]]:
         state.pending_count,
         tuple(sorted(f"{group.label}\t{group.folder}" for group in state.groups)),
     )
+
+
+def _failure_signature(
+    state: SyncState,
+) -> tuple[str | None, tuple[tuple[str, int, tuple[str, ...]], ...]]:
+    """What went wrong, for telling a new failure from the same one again.
+
+    Goes by which items failed, not by the reason given for each: that can
+    carry a checksum or a time, and would differ on every run.
+    """
+    return (
+        state.error,
+        tuple(
+            sorted(
+                (
+                    change.label,
+                    change.failed,
+                    tuple(
+                        sorted(
+                            item.partition(": ")[0] for item in change.failed_examples
+                        )
+                    ),
+                )
+                for change in state.changes
+                if change.failed
+            )
+        ),
+    )
+
+
+def _failed_lines(state: SyncState) -> list[str]:
+    """What did not go, by name as far as the app says."""
+    failed = sum(change.failed for change in state.changes)
+    if not failed:
+        return []
+    lines = ["", f"{failed} item(s) could not be transferred:"]
+    named = 0
+    for change in state.changes:
+        for item in change.failed_examples:
+            if named == MAX_FAILED_NAMED:
+                break
+            text = item[:MAX_FAILED_LENGTH]
+            if len(item) > MAX_FAILED_LENGTH:
+                text += "..."
+            lines.append(f"  {change.label} - {text}")
+            named += 1
+    if not named:
+        # An app before 2.9.3 only says how many.
+        lines.extend(
+            f"  {change.label}: {change.failed}"
+            for change in state.changes
+            if change.failed
+        )
+    elif failed > named:
+        lines.append(f"  ... and {failed - named} more")
+    return lines
 
 
 def _summary_lines(state: SyncState) -> list[str]:
@@ -67,6 +129,7 @@ def _summary_lines(state: SyncState) -> list[str]:
             lines.append(part)
     else:
         lines.append("Nothing moved.")
+    lines.extend(_failed_lines(state))
 
     if state.pending_count:
         lines.append("")
@@ -139,6 +202,7 @@ def _run_payload(
                 "failed": change.failed,
                 "total": change.total,
                 "examples": list(change.examples),
+                "failed_examples": list(change.failed_examples),
             }
             for change in state.changes
         ],
@@ -190,6 +254,9 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         # When the last announced run started, so each run is announced
         # exactly once however its end was noticed.
         self._announced: datetime | None = None
+        # The failure last reported and the start of that run, so one that
+        # keeps coming back is not reported on every run.
+        self._reported_failure: tuple[Any, datetime] | None = None
         # Whether the recorded state has been looked at since start-up.
         self._primed = False
         # The installed app's version, for features that need a newer one.
@@ -286,11 +353,34 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
             )
             if hit
         ]
-        payload = _run_payload(state, worth=bool(reasons), reasons=reasons)
+        repeated = self._note_failure(state) if failed else False
+        if not failed:
+            self._reported_failure = None
+        payload = _run_payload(
+            state,
+            worth=moved or review_moved or (failed and not repeated),
+            reasons=reasons,
+        )
+        payload["repeated_failure"] = repeated
         payload["entry_id"] = self.config_entry.entry_id
         payload["title"] = self.config_entry.title
         self.hass.bus.async_fire(EVENT_RUN_FINISHED, payload)
         await self._async_notify(state, payload)
+
+    def _note_failure(self, state: SyncState) -> bool:
+        """Whether this failure has been reported already, within a day.
+
+        A file that cannot be transferred is tried again on every run. With a
+        check every ten minutes that was the same mail 144 times a day.
+        """
+        assert state.started is not None
+        signature = _failure_signature(state)
+        if self._reported_failure is not None:
+            known, since = self._reported_failure
+            if known == signature and state.started - since < REPEAT_FAILURE_AFTER:
+                return True
+        self._reported_failure = (signature, state.started)
+        return False
 
     async def _async_notify(
         self, state: SyncState, payload: dict[str, Any]
@@ -313,6 +403,20 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
                 "not sent - the run did not fail, and only failures are reported",
             )
             return
+        # Neither of the two sparing settings mentions the same failure again
+        # within a day. Files that moved are worth a summary all the same,
+        # where those are asked for.
+        if payload["repeated_failure"] and (
+            when == NOTIFY_WHEN_FAILURES
+            or (when == NOTIFY_WHEN_CHANGES and not payload["worth_reporting"])
+        ):
+            await async_log(
+                self.hass,
+                "summary",
+                "not sent - the same failure was already reported, "
+                "and is mentioned again after a day at most",
+            )
+            return
         if when == NOTIFY_WHEN_CHANGES and not payload["worth_reporting"]:
             await async_log(
                 self.hass,
@@ -326,7 +430,9 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
         totals = payload["totals"]
         title = (
             f"Media Sync {outcome}"
-            f" - {totals['total']} moved, {state.pending_count} to review"
+            f" - {totals['total']} moved, "
+            + (f"{totals['failed']} failed, " if totals["failed"] else "")
+            + f"{state.pending_count} to review"
         )
         body = [payload["summary"]]
         if payload["duration"] is not None:
@@ -357,6 +463,8 @@ class MediaSyncCoordinator(DataUpdateCoordinator[SyncState]):
             # entity that has gone away - and none of them may take anything
             # down with it. Whatever it was, the log says so.
             LOGGER.warning("Could not send the Media Sync summary to %s: %s", target, err)
+            # It did not reach anyone, so the next run may say it again.
+            self._reported_failure = None
             await async_log(self.hass, "summary", f"could not be sent to {target}: {err}")
             return
         await async_log(self.hass, "summary", f"sent to {target} ({why})")
